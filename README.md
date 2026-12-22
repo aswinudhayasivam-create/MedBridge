@@ -44,8 +44,10 @@ pwsh -File ./scripts/phase5-demo.ps1 -Action Frontend
 
 Open `http://127.0.0.1:5173/login`, choose a fictional role, then select **Login**. The role selector is local-only. Download the synthetic sample on step 2 of **New donation**. Use separate sign-ins for each role. On browser refresh, sign in again; the database records persist. Stop the processes with Ctrl+C and use `-Action StopDatabase` to stop MySQL without removing data.
 
-Backend and frontend tests run with `mvn verify` in `backend` (Docker required for the Testcontainers checks), and `npm test` plus `npm run test:safety` in `frontend`.
+Backend and frontend tests run with `mvn verify` in `backend` (Docker is required for the Testcontainers checks) and `npm test` plus `npm run test:safety` in `frontend`. The quick start above also needs Docker, because the local database is a MySQL container.
 
 ## Hosted status and limits
+
+WHO guidance discourages donating patient-returned medicines and asks for a year of shelf life on arrival for donated stock. This is a synthetic workflow prototype: it has not established that the model is lawful or safe, and real use would need pharmacist and legal review.
 
 The earlier temporary review deployment expired; its URL is not a supported way to run the project. The source and offline/local walkthrough remain usable. Before a real pilot, MedBridge would need pharmacy and legal review, verified partner institutions, storage and custody rules, image retention controls and field testing. The prototype does not claim clinical or environmental outcomes.
