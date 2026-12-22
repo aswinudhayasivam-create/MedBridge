@@ -17,8 +17,10 @@ function Empty({ children = 'No records yet. Your next action will appear here.'
 function Field({ label, children }) { return <label className="demo-field"><span>{label}</span>{children}</label>; }
 function Timeline({ items }) { return <ol className="demo-timeline">{items.map(([label, time, eventKey], index) => <li key={eventKey ?? index} className={time ? 'done' : ''}><span>{time ? <Check size={13}/> : '○'}</span><div><strong>{label}</strong><small>{time ? date(time) : 'Not yet'}</small></div></li>)}</ol>; }
 
-function Photo({ id }) {
+function Photo({ id, onState }) {
   const { session } = useAuth(); const [url, setUrl] = useState(''); const [state, setState] = useState('loading');
+  useEffect(() => { onState?.('loading'); }, [id]);
+  useEffect(() => { onState?.(state); }, [state]);
   useEffect(() => { let active = true, objectUrl;
     if (!id) { setState('error'); return undefined; }
     setState('loading');
@@ -79,11 +81,12 @@ function DonationForm({ run }) {
 }
 
 function MedicineCard({ medicine: m, admin, run, request, token }) {
-  const [events, setEvents] = useState(null); const [note, setNote] = useState('');
-  return <article className="demo-card"><div className="demo-card-heading"><h2>{m.name}</h2><Badge>{status(m.status)}</Badge></div><p>{m.medicine_form} · {m.quantity} {m.unit}</p><dl className="demo-details"><dt>Expiry</dt><dd>{day(m.expiry_date)}</dd><dt>Batch</dt><dd>{m.batch_no}</dd><dt>Available</dt><dd>{m.available ?? m.quantity - m.reserved} {m.unit}</dd>{m.distance !== undefined && <><dt>Distance</dt><dd>{m.distance} km · approximate</dd></>}</dl><small>Label details confirmed by donor · assisted OCR suggestion only</small>
+  const [events, setEvents] = useState(null); const [note, setNote] = useState(''); const [photoState, setPhotoState] = useState('loading');
+  const labelReady = photoState === 'ok';
+  return <article className="demo-card"><div className="demo-card-heading"><h2>{m.name}</h2><Badge>{status(m.status)}</Badge></div><p>{m.medicine_form} · {m.quantity} {m.unit}</p><dl className="demo-details"><dt>Expiry</dt><dd>{day(m.expiry_date)}</dd><dt>Batch</dt><dd>{m.batch_no}</dd><dt>{m.status === 'APPROVED' ? 'Available' : 'Offered'}</dt><dd>{m.available ?? m.quantity - m.reserved} {m.unit}</dd>{m.distance !== undefined && <><dt>Distance</dt><dd>{m.distance} km · approximate</dd></>}</dl><small>Label details confirmed by donor · assisted OCR suggestion only</small>
     {request && <button className="demo-primary" onClick={() => request(m)}>Request</button>}
     {!request && <><button onClick={async () => setEvents(await run(`/medicines/${m.medicine_id}/events`))}>View persisted timeline</button>{events && <Timeline items={events.map(e => [e.message, e.created_at, e.event_id])}/>}</>}
-    {admin && <><Photo id={m.photo_id}/><p>Sealed: {String(Boolean(m.sealed))} · Declaration: {String(Boolean(m.declared))}</p><p>Storage: {m.storage_note}</p>{m.status === 'LISTED' && <><Field label="Fictional review note"><textarea required maxLength={300} value={note} onChange={e => setNote(e.target.value)}/></Field><div className="demo-actions"><button onClick={() => run(`/medicines/${m.medicine_id}/review`, { method: 'POST', body: { approve: false, note } })} disabled={!note.trim()}>Reject</button><button className="demo-primary" disabled={!note.trim()} onClick={() => run(`/medicines/${m.medicine_id}/review`, { method: 'POST', body: { approve: true, note } })}>Approve fictional listing</button></div></>}</>}
+    {admin && <><Photo id={m.photo_id} onState={setPhotoState}/><p>Sealed: {String(Boolean(m.sealed))} · Declaration: {String(Boolean(m.declared))}</p><p>Storage: {m.storage_note}</p>{photoState !== 'ok' && <p role="status">Approval stays disabled until the label photo loads. {photoState === 'error' ? 'The preview failed, so reject or reload this record instead of approving it unseen.' : 'Loading the label photo…'}</p>}{m.status === 'LISTED' && <><Field label="Fictional review note"><textarea required maxLength={300} value={note} onChange={e => setNote(e.target.value)}/></Field><div className="demo-actions"><button onClick={() => run(`/medicines/${m.medicine_id}/review`, { method: 'POST', body: { approve: false, note } })} disabled={!note.trim()}>Reject</button><button className="demo-primary" disabled={!note.trim() || !labelReady} onClick={() => run(`/medicines/${m.medicine_id}/review`, { method: 'POST', body: { approve: true, note } })}>Approve fictional listing</button></div></>}</>}
   </article>;
 }
 
