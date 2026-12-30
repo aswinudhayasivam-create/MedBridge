@@ -20,21 +20,33 @@ In the MySQL CLI as an administrator:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS medbridge CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'medbridge'@'localhost' IDENTIFIED BY 'change_me';
+CREATE USER IF NOT EXISTS 'medbridge'@'localhost' IDENTIFIED BY '<choose-a-local-password>';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON medbridge.* TO 'medbridge'@'localhost';
 ```
 
-For local demo simplicity, the application runs `schema.sql` and `data.sql` automatically. Both use `IF NOT EXISTS` / `INSERT IGNORE`, so restarting will not duplicate sample rows. Existing modified rows are left untouched. **Do not use automatic seeding in production.** Replace this mechanism with database migrations in a later phase.
+Schema creation and seeding are **opt-in**: they run only when you start the
+backend with `SQL_INIT_MODE=always` (see below). Both scripts use
+`IF NOT EXISTS` / `INSERT IGNORE`, so restarting will not duplicate sample
+rows, and existing modified rows are left untouched. **Never enable seeding
+against a production or shared database** — the seed fixtures are fictional
+demo accounts whose shared password was published in this repository's
+history, so treat them as compromised. Replace this mechanism with database
+migrations in a later phase.
 
 ## 2. Run the backend
 
-From `backend/`, create environment variables in your shell (Spring Boot does not read `.env` automatically):
+From the repository root, `cd MedBridge-Phase-1/medbridge/backend`, then
+create environment variables in your shell (Spring Boot does not read `.env`
+automatically, and there is no `.env.example` in this snapshot). Use the same
+local password you chose in step 1, and opt in to local schema/seed creation
+with `SQL_INIT_MODE`:
 
 ```bash
 # Linux/macOS
 export DB_URL='jdbc:mysql://localhost:3306/medbridge?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
 export DB_USERNAME='medbridge'
-export DB_PASSWORD='change_me'
+export DB_PASSWORD='<choose-a-local-password>'
+export SQL_INIT_MODE='always'  # local demo only; omit elsewhere
 mvn spring-boot:run
 ```
 
@@ -43,7 +55,8 @@ Windows PowerShell equivalent:
 ```powershell
 $env:DB_URL='jdbc:mysql://localhost:3306/medbridge?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
 $env:DB_USERNAME='medbridge'
-$env:DB_PASSWORD='change_me'
+$env:DB_PASSWORD='<choose-a-local-password>'
+$env:SQL_INIT_MODE='always'  # local demo only; omit elsewhere
 mvn spring-boot:run
 ```
 
@@ -57,7 +70,8 @@ Expected response: `{"application":"MedBridge","phase":"1","status":"UP"}` (JSON
 
 ## 3. Run the frontend
 
-In a **second terminal**, from `frontend/`:
+In a **second terminal**, from the repository root,
+`cd MedBridge-Phase-1/medbridge/frontend`, then:
 
 ```bash
 npm install
@@ -79,7 +93,12 @@ SELECT u.email, p.org_name, u.verified FROM users u JOIN ngo_profiles p ON p.ngo
 
 Demo fixtures: **1 admin, 3 donors, 4 fictional NGOs, 10 medicines, 2 requests, 3 notifications**. Three fictional NGO accounts have `verified=1`; the fourth is unverified for verification-flow testing. Coordinates are illustrative around Coimbatore and do **not** correspond to verified actual medical providers.
 
-All demo users: password `MedBridgeDemo123!` stored as BCrypt hash. Example: `admin@medbridge.test` (login is not available until Phase 2). The `.test` addresses will not deliver email. Never reuse the demo password or load the seed fixtures into production.
+The seeded users are fictional fixtures only, and no login exists in
+Phase 1, so their passwords are irrelevant to running this snapshot. No demo
+password is published here: if you build authentication on top of this
+snapshot, delete the seed users or replace their password hashes with hashes
+of passwords you generate locally, and never reuse any password that ever
+appeared in this repository's history.
 
 ## Database diagram
 
@@ -124,14 +143,13 @@ This is an educational prototype, **not authorization to redistribute drugs**. L
 medbridge/
 ├── backend/
 │   ├── pom.xml
-│   ├── .env.example
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/medbridge/
 │       │   │   ├── MedBridgeApplication.java
 │       │   │   ├── config/StartupSecurityConfig.java
 │       │   │   ├── controller/HealthController.java
-│       │   │   └── {model,dto,repository,service,security,exception}/ (Phase 2+)
+│       │   │   └── config/ + controller/ only (model/dto/repository/service/security/exception arrive in Phase 2+)
 │       │   └── resources/{application.properties,schema.sql,data.sql}
 │       └── test/java/com/medbridge/ (Phase 5)
 ├── frontend/
@@ -140,12 +158,10 @@ medbridge/
 │   ├── postcss.config.js
 │   ├── tailwind.config.js
 │   ├── index.html
-│   ├── .env.example
 │   └── src/
 │       ├── main.jsx
 │       ├── App.jsx
 │       ├── index.css
-│       └── {components,pages,context,hooks,services,assets}/ (Phase 6+)
-├── .gitignore
-└── README.md
+│       └── App.jsx, main.jsx, index.css only (components/pages/etc. arrive in Phase 6+)
+└── README.md   (.gitignore lives at the repository root)
 ```

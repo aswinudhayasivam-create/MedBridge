@@ -1,5 +1,7 @@
 -- FICTIONAL TEST RECORDS ONLY. NOT verified real-world clinics.
--- One shared BCrypt test password for every account: MedBridgeDemo123!
+-- DEMO-ONLY fictional accounts. Their shared password was published in
+-- this repository's history: treat these accounts as compromised.
+-- Delete them or replace their hashes before any real deployment.
 -- Never load these seeds into a production database.
 INSERT IGNORE INTO users (user_id,name,email,password_hash,role,latitude,longitude,verified) VALUES (1,'Admin Demo','admin@medbridge.test','$2a$10$8m2OLfqkB5Txk0qOJZvT7.kA3z2PaQUf43R657hYCyq0vA8PRhv0e','ADMIN',11.0168,76.9558,1);
 INSERT IGNORE INTO users (user_id,name,email,password_hash,role,latitude,longitude,verified) VALUES (2,'Donor One','donor1@medbridge.test','$2a$10$8m2OLfqkB5Txk0qOJZvT7.kA3z2PaQUf43R657hYCyq0vA8PRhv0e','DONOR',11.02,76.97,1);

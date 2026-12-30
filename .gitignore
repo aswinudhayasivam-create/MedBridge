@@ -1,0 +1,35 @@
+# Secrets / local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+hs_err_pid*
+
+# Node / Vite
+node_modules/
+dist/
+.npm/
+coverage/
+
+# Logs and local data
+*.log
+logs/
+*.db
+*.sqlite*
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.DS_Store
+Thumbs.db
