@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DateEntry from './DateEntry';
 import { recognizeLabel, extractCandidates } from '../lib/ocr';
+import { compareLabelField } from '../lib/label-comparison.js';
 import { downloadSyntheticLabel, syntheticSample } from '../lib/synthetic-label.js';
 import { Field, Photo } from './Shared';
 export default function DonationForm({ run }) {
@@ -189,9 +190,13 @@ export default function DonationForm({ run }) {
                 {ocr.state === 'suggested' && (
                   <div className="demo-mint">
                     <strong>Assisted OCR suggestion · confirm the details</strong>
-                    <p>
-                      {[ocr.found.name, ocr.found.batch, ocr.found.expiry].filter(Boolean).join(' · ')}
-                    </p>
+                    <ul aria-label="OCR comparison">
+                      {[[ 'name', 'Medicine name' ], [ 'batch', 'Batch number' ], [ 'expiry', 'Expiry date' ]].map(([key, label]) => {
+                        const comparison = compareLabelField(form[key], ocr.found[key]);
+                        return <li key={key}>{label}: {ocr.found[key] || 'Not readable'} · {comparison}</li>;
+                      })}
+                    </ul>
+                    <p>Check any differences against your synthetic label before choosing whether to replace your entries.</p>
                     <button
                       type="button"
                       onClick={() => {
