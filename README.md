@@ -1,227 +1,102 @@
-# MedBridge — Smart Medicine Redistribution Network
+# MedBridge
 
-> Hosted review update (27 October 2026): email/password-only login is deployed. The shared invitation-key requirement is removed. JWT, roles, ownership, isolated database/TLS, disabled registration, rate limits and the end-of-22-November-2026 Asia/Kolkata cutoff remain. Public local demo passwords still do not work online. Only newly rotated, disposable public demo passwords below are intentionally published.
+MedBridge is a portfolio application that simulates how donors offer unused medicine, administrators review listings and NGOs request and collect eligible packs. Use fictional details and computer-generated labels only.
 
-> **Source status (October 26, 2026):** This README is published on both `main` and the development branch. The **complete React/Spring Boot application** and TiDB review preparation currently live on **[`feature/tidb-hosted-review`](https://github.com/aswinudhayasivam-create/MedBridge/tree/feature/tidb-hosted-review)**; the default `main` application source is still an older Phase 1 snapshot until the draft release pull request passes hosted acceptance. Use the feature branch for local testing. Do not merge or deploy an unverified full-stack release.
+![MedBridge home page in the local app](docs/screens/home.jpg)
 
-## Website and source code
+## The problem
 
-**[Open the MedBridge hosted review demo](https://medbridge-review-20261026-git-fe-dcd96f-aswinudhayasivam-create.vercel.app/)** · **[GitHub repository](https://github.com/aswinudhayasivam-create/MedBridge)** · [Local demo setup](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-SETUP.md) · [Project status](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/PROJECT-STATUS.md) · [Final QA / PDF fidelity checklist](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/docs/FINAL-SUBMISSION-RELEASE-CHECKLIST.md)
+An offer alone tells an NGO little about the pack, whether it is still available or who agreed to collect it. MedBridge keeps the label, review decision, requested quantity and collection record together. No physical medicine is exchanged through the app.
 
-> **Deployment note (October 27, 2026):** The website link opens the temporary hosted review demo (Vercel frontend, Render backend, TiDB database). It is a fictional demonstration that stays online until **22 November 2026 (Asia/Kolkata)**. The login page is public, but sign-in needs separate public fictional-demo role accounts listed below, and registration is disabled. The free Render backend sleeps when idle, so the first login can take about a minute. The public local demo passwords below **do not work in hosted review mode**. The older `med-bridge-ruddy.vercel.app` page is only a Phase 1 placeholder. Never treat this prototype as a real medicine distribution service.
+## What you can do
 
-## Hosted fictional demo logins - online only
+- **Donors** register locally, upload a sample label, confirm the details, declare the condition and track review. Browser OCR can suggest a name, batch and expiry. Manual entry works without it.
+- **Administrators** review listings and NGO applications, revoke verification, monitor requests and inspect recent activity.
+- **Verified NGOs** search approved listings by name and filter by category, distance or remaining shelf life. Each NGO can make one request per listing.
+- **Both parties** see status changes and notifications. Acceptance reserves stock. The donor schedules collection and reveals a four-digit code. Only the requesting NGO can confirm receipt.
 
-[Open the hosted demo](https://medbridge-review-20261026-git-fe-dcd96f-aswinudhayasivam-create.vercel.app/)
+| Label check | Admin review | NGO search | Confirmed collection |
+| --- | --- | --- | --- |
+| ![Donor checks sample label](docs/screens/label.jpg) | ![Reviewer checks declared condition and expiry](docs/screens/review.jpg) | ![NGO filters listings](docs/screens/browse.jpg) | ![NGO sees the completed timeline](docs/screens/collection.jpg) |
 
-These are intentionally public, disposable credentials for synthetic records only. Anyone can sign in, including as administrator and change fictional records. Never enter real medicine, patient or address information. No invitation key is needed. The previous private role passwords no longer work. Registration stays disabled. Access ends at the end of 22 November 2026 (Asia/Kolkata). Free Render hosting can need about a minute to wake up.
+## Stack
 
-| Demo role | Online email | Public demo-only password |
-|---|---|---|
-| Donor | `donor@review.medbridge.invalid` | `Demo-Donor-C599xKcifZvE58lDbe4G!` |
-| Verified NGO | `ngo@review.medbridge.invalid` | `Demo-Ngo-HTfbLrf5x8bn5iDPnfef!` |
-| Pending NGO | `pending@review.medbridge.invalid` | `Demo-Pending-_Q8cSbJzugmzbbMlqPG-!` |
-| Administrator | `admin@review.medbridge.invalid` | `Demo-Admin-NsMb4uZCxhZlLAdUwZPu!` |
+Java 17, Spring Boot 4.2.1, Spring Security, Nimbus JOSE, BCrypt, JPA and JDBC. React 18, React Router, Vite, Tailwind CSS, Lucide, locally bundled Fraunces and DM Sans, and optional Tesseract.js. MySQL 8.4 runs locally. A separate, disabled-by-default profile targets TiDB Cloud Starter over verified TLS.
 
-Pending NGO can log in but cannot browse/request medicines until verified. Do not reuse these public passwords on any real account. JWT, role/ownership checks, rate limits, isolated database/TLS and server cutoff remain enforced.
+## Run the complete app locally
 
-## Demo login details — local development only
+Use this branch for the full app. The default branch has an earlier implementation. You need a JDK 17, Maven 3.9+, Node 24 with npm, Git, OpenSSL and a local Docker engine. No hosted account, external database or paid service is needed. The commands use Bash. Keep the database and API bound to loopback.
 
-These are deliberately public **fictional local-only** credentials for the tested local MySQL demo. They are rejected by protected hosted-review mode; the online credentials are separate disposable public demo values listed above.
+### 1. Start MySQL and the API
 
-| Demo role | Email | Password |
+Run the following in one terminal. It creates a local database container and generates private credentials in the shell. Use a fresh container name for a separate database. Keep the same shell for API restarts.
+
+```bash
+git clone --branch audit-fixes https://github.com/aswinudhayasivam-create/MedBridge.git
+cd MedBridge
+export PHASE4_DB_USERNAME=mb_local
+export PHASE4_DB_PASSWORD="$(openssl rand -hex 32)"
+export PHASE4_JWT_SECRET="$(openssl rand -hex 48)"
+export MYSQL_DATABASE=medbridge_phase4_dev
+export MYSQL_USER="$PHASE4_DB_USERNAME" MYSQL_PASSWORD="$PHASE4_DB_PASSWORD"
+export MYSQL_ROOT_PASSWORD="$(openssl rand -hex 32)"
+docker run --detach --name medbridge-local \
+  --publish 127.0.0.1:13306:3306 \
+  --env MYSQL_DATABASE --env MYSQL_USER --env MYSQL_PASSWORD --env MYSQL_ROOT_PASSWORD \
+  mysql:8.4
+until docker exec medbridge-local sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -u"$MYSQL_USER" -D"$MYSQL_DATABASE" -e "SELECT 1"' >/dev/null 2>&1
+do sleep 2; done
+cd MedBridge-Phase-1/medbridge/backend
+SPRING_PROFILES_ACTIVE=local-auth APP_ALLOW_REGISTRATION=true APP_DEMO_WORKFLOWS=true mvn spring-boot:run
+```
+
+The profile pins MySQL to `127.0.0.1:13306/medbridge_phase4_dev` and the API to `127.0.0.1:8080`. It runs [schema.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/schema.sql) and [demo-schema.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/demo-schema.sql) and provisions local fixtures. Skip the older manual `data.sql` seed, which uses different records. The example environment files describe other modes and are unnecessary here.
+
+### 2. Start the website
+
+In a second terminal from the repository root, run
+
+```bash
+cd MedBridge-Phase-1/medbridge/frontend
+npm ci
+VITE_ENABLE_AUTH_SUBMISSIONS=true VITE_ENABLE_DEMO_WORKFLOWS=true VITE_API_BASE_URL= npm run dev:local-auth
+```
+
+Open [the local app](http://127.0.0.1:5173). Vite proxies relative API requests. Ordinary `npm run dev` and `npm run build` provide a read-only preview. Both registration and workflow flags are off by default. Never put credentials in a Vite variable.
+
+Stop the two processes with Ctrl+C, then run `docker stop medbridge-local`. Restart with `docker start medbridge-local` and the same credentials. Store them privately if you need the database after closing the shell. The existing Windows PowerShell launchers use an F: drive and Docker Desktop. Run `./scripts/phase4-local-auth.ps1 Prepare` once, then `./scripts/phase5-demo.ps1 Database`, `Backend` and `Frontend` separately from the root after installing frontend dependencies.
+
+### 3. Try the three roles
+
+Open separate browser tabs for each role. Sessions live in memory, so reloading signs you out. **Log in** offers four local-only account buttons that fill the form. They are shared test fixtures. Never expose the local server to the internet.
+
+| Account | Local identity | What to try |
 | --- | --- | --- |
-| **Donor (Meera)** | `meera@medbridge.test` | `DemoDonor2026!` |
-| **Verified NGO (Divya)** | `divya@medbridge.test` | `DemoNgo2026!` |
-| Pending NGO (HopeCare) | `pending@medbridge.test` | `DemoPending2026!` |
-| Administrator | `admin@medbridge.test` | `DemoAdmin2026!` |
+| Donor | meera@medbridge.test | Offer a pack or create a new donor instead |
+| Admin | admin@medbridge.test | Approve the listing with a review note |
+| Verified NGO | divya@medbridge.test | Search for the approved pack and request a quantity |
+| Pending NGO | pending@medbridge.test | Check that browsing is restricted before approval |
 
-**To sign in locally:** follow [DEMO-SETUP.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-SETUP.md), start the database, Spring Boot and Vite frontend using `scripts/phase5-demo.ps1`, then visit `http://127.0.0.1:5173/login`. These accounts are **not** public online accounts. See [DEMO-LOGIN.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-LOGIN.md) for local isolation and safeguards.
+1. Create a donor with a fictional email and a unique test password. The app assigns a shared test location without collecting GPS data. Open **New donation** and use the [sample label](MedBridge-Phase-1/medbridge/frontend/public/demo-synthetic-label.png) or your own synthetic PNG/JPEG up to 1 MB. Use a date at least three months away. Confirm the label and submit.
+2. In the admin tab open **Medicine review**, check the pack, write a note and approve. In the verified NGO tab open **Browse donations**, choose the pack and send a request.
+3. Back in the donor tab open **NGO requests**, accept with a note and schedule collection now or within seven days, in India Standard Time. Reveal the code privately. In the NGO tab open **Collections** and enter it. Reopen a page from the menu to fetch recent changes.
 
-## Hosted database status
+## Verify
 
-The hosted review runs on a $0 TiDB Cloud Starter database with a restricted runtime user. The donor, admin and NGO journey was run end to end on the hosted review demo on 26 October 2026, and the donor login was re-checked on 27 October 2026. Public registration remains disabled, and protected review access ends on **22 November 2026 (Asia/Kolkata)**.
+From the backend directory, `mvn verify` runs Java tests including a Docker-backed schema test. `mvn -Dtest=ReviewMySqlIT test` uses a separate temporary MySQL container on port 13307. In the shell with the local credentials and an isolated running database, stop the API before running
 
-See [TiDB migration checklist](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/docs/TIDB-REVIEW-MIGRATION.md), [deployment guide](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEPLOYMENT-GUIDE.md), and [project status](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/PROJECT-STATUS.md). Aiven files remain as legacy references and must not be used to initialize TiDB.
-
-**A donation-only full-stack application connecting donors with verified fictional NGO/clinic receivers.**
-
-React / Vite · Java 17 / Spring Boot 3 · Spring Security / JWT / BCrypt · MySQL 8 (local) / TiDB Starter (hosted target)
-
-> **Evaluation status:** the complete local workflow is verified, and a protected, fictional hosted review demo is online until 22 November 2026 (Asia/Kolkata): see the link above. Registration, payments and physical medicine transfers are disabled.
-
-[Commit manifest](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/COMMIT-MANIFEST.md) · [Demo logins](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-LOGIN.md) · [Setup](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-SETUP.md) · [Viva walkthrough](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-WALKTHROUGH.md) · [Project status](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/PROJECT-STATUS.md) · [Deployment guide](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEPLOYMENT-GUIDE.md)
-
-## 1. Project overview
-
-The implemented receiver account role is NGO. MedBridge implements controlled listing, screening, geographic discovery, requests, donor decisions and code-confirmed **simulated** handover. Every meaningful action calls Spring Boot and persists in MySQL. It is an engineering demonstration, not an operational medicine distribution service or medical clearance system.
-
-## 2. Problem statement
-
-Uncoordinated surplus-medicine offers lack reliable ownership, condition declarations, expiry checks, receiver verification and traceable decisions. A useful system needs a controlled workflow rather than an unreviewed public catalogue.
-
-## 3. Proposed solution
-
-A donor submits a synthetic listing; an administrator screens it; verified fictional NGOs discover eligible nearby records and request a quantity. The donor accepts or declines, schedules an illustrative collection and shares a private four-digit code. Correct confirmation records a simulated collection and receipt, with notifications and an audit trail.
-
-## 4. Major features
-
-| Area | Implemented behavior |
-| --- | --- |
-| Donor | Database-derived dashboard, four-step submission, synthetic image validation, declarations, history and requests |
-| NGO | Pending/verified permissions, Haversine discovery within 10 km, distance/category/expiry filters, quantity/note requests |
-| Administrator | Restricted login, NGO approval/rejection, medicine screening, account overview, request monitoring and audit events |
-| Handover | Transactional reservations, simulated scheduling, donor-only four-digit code, expiry and five-attempt lockout |
-| Persistence | MySQL records, notifications/read state and completion survive backend restart |
-| Review preparation | Separate identities/database, password-only login, server cutoff, rate limits and readiness checks |
-
-## 5. Technology stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 18, Vite, React Router, Tailwind toolchain, reusable CSS and Lucide icons |
-| Backend | Spring Boot 3, Java 17, Spring MVC, Spring Security, JDBC/JPA |
-| Authentication | BCrypt passwords, signed expiring JWTs, server-loaded roles and verification |
-| Database | MySQL 8 / InnoDB locally; TiDB Cloud Starter (MySQL compatible) for the planned hosted review |
-| Validation | JUnit/Mockito/MockMvc, Testcontainers, Vitest/Testing Library, Node safety tests, npm audits |
-| Hosting target | Vercel frontend, protected Render review backend, isolated TiDB review database; full deployment not yet verified |
-
-## 6. System architecture
-
-```mermaid
-flowchart LR
-    B[React browser UI] -->|JSON / multipart + JWT| A[Spring Boot API]
-    A --> G[Environment / password / expiry guards]
-    G --> R[Role + verification + ownership checks]
-    R --> S[Shared workflow service]
-    S --> D[(Local MySQL / hosted TiDB)]
-    S --> N[Notifications + audit events]
+```bash
+APP_ALLOW_REGISTRATION=true mvn -Dtest=LocalAuthMySqlIT test
+APP_DEMO_WORKFLOWS=true mvn -Dtest=DemoMySqlIT test
 ```
 
-[SYSTEM-ARCHITECTURE.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/SYSTEM-ARCHITECTURE.md) distinguishes local, review and unchanged hosted environments, including startup and request-time boundaries.
+From the frontend directory, run `npm test`, `npm run test:safety`, `npm audit` and `npm run build`. With both local servers running, use `npx playwright install chromium` followed by `npm run test:journey`. This creates a test donor, listing and collection in the local database and checks key mobile screens with axe. Use a disposable database.
 
-## 7. Donor workflow
+## Limits
 
-1. Authenticate as a fictional donor.
-2. Enter medicine/form/category, quantity/unit, batch and expiry at least three months away.
-3. Upload the bundled synthetic label. Assisted on-device OCR may suggest its details in the browser; the donor explicitly confirms them.
-4. Declare sealed condition and fictional storage, review and submit.
-5. Follow administrator review and incoming verified-NGO requests.
-6. Accept/decline, schedule a simulated collection and retrieve the donor-only code.
-7. Inspect persisted completion and notifications.
+- A simulation only. The app cannot validate clinical suitability, actual NGO licences, physical storage, chain of custody or legal permission. Never upload personal or medical data.
+- The browser sends the sample image to the API for storage. Optional OCR downloads its engine and language assets on first use. Recognition can fail or be inaccurate. A human must check the label.
+- No password recovery, immediate JWT revocation, automatic reservation release, real-time updates or scheduled file cleanup. Codes expire 24 hours after the appointment. Five failed attempts require the donor to reschedule.
+- The previous hosted review is closed. This branch has no live demo. Local behavior was exercised with MySQL. TiDB deployment, restart and concurrency behavior remain unverified.
 
-## 8. NGO workflow
-
-1. Authenticate; pending NGOs remain restricted until fictional administrator verification.
-2. Browse approved, unexpired, available records within 10 km.
-3. Apply within-5-km, greater-than-six-month expiry and category filters.
-4. Request an available quantity with a note; follow the real persisted timeline.
-5. Enter the donor's correct code to confirm a simulated collection/receipt.
-
-## 9. Administrator workflow
-
-Review NGO applications and medicine declarations/photos, approve or reject fictional records, and inspect accounts, requests and audit events. Public ADMIN registration is unavailable; client-side roles cannot grant backend access.
-
-## 10. Screenshots
-
-Actual application captures from the completed local walkthrough; illustrated counts reflect their capture stage, not hardcoded current totals.
-
-![Donor dashboard](https://raw.githubusercontent.com/aswinudhayasivam-create/MedBridge/feature/tidb-hosted-review/docs/demo-screenshots/donor-dashboard-desktop.jpg)
-
-| Verified NGO discovery | Mobile discovery |
-| --- | --- |
-| ![NGO discovery](https://raw.githubusercontent.com/aswinudhayasivam-create/MedBridge/feature/tidb-hosted-review/docs/demo-screenshots/ngo-browse-desktop.jpg) | ![Mobile NGO discovery](https://raw.githubusercontent.com/aswinudhayasivam-create/MedBridge/feature/tidb-hosted-review/docs/demo-screenshots/ngo-browse-mobile.jpg) |
-
-[All 27 screenshots and responsive evidence](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/docs/demo-screenshots/README.md). The [donor](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/docs/design-reference/MedBridge-How-It-Works-Donors.pdf) and [NGO](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/docs/design-reference/MedBridge-How-It-Works-NGOs.pdf) references informed real components; no flattened PDF screenshot acts as the interface.
-
-## 11. Demo credentials
-
-The **Donor**, **Verified NGO**, **Pending NGO**, and **Administrator** local demo emails and passwords are listed near the top under [Demo login details](#demo-login-details--local-development-only). See [DEMO-LOGIN.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-LOGIN.md) for the exact local-only identity restrictions. Hosted review uses the separate disposable public credentials listed above.
-
-## 12. Online demo
-
-**Pending deployment and exposure approval. No verified hosted review URL is available.**
-
-The intended evaluation runs independently of a home computer: protected Vercel frontend → dedicated Render review API → isolated persistent MySQL. It uses the same functional screens and service logic. Server configuration, a dedicated database marker/restricted user, email/password login, JWT authorization and expiration must all pass. See [DEPLOYMENT-GUIDE.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEPLOYMENT-GUIDE.md) for approvals and exact settings. The old Phase 2 backend is not a review target.
-
-## 13. Local setup
-
-**Before using the steps below, check out the complete source branch:**
-
-```powershell
-git fetch origin feature/tidb-hosted-review
-git switch feature/tidb-hosted-review
-```
-
-Prerequisites: existing Java 17, Maven, Node 24, Docker Desktop Linux engine and MySQL 8 image. Install project dependencies before offline use. Select Java 17 in the current terminal.
-
-```powershell
-# Repository root, terminal 1:
-.\scripts\phase5-demo.ps1 -Action Database
-.\scripts\phase5-demo.ps1 -Action Backend
-# Terminal 2:
-.\scripts\phase5-demo.ps1 -Action Frontend
-```
-
-Open `http://127.0.0.1:5173/login`. The selector autofills; Login performs real MySQL authentication. [Detailed local setup](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/DEMO-SETUP.md) covers private configuration, testing, persistence and the separate disposable review rehearsal. No production credentials are needed.
-
-## 14. API overview
-
-| Group | Examples |
-| --- | --- |
-| Authentication | `POST /api/auth/login`, `GET /api/auth/me`; registration disabled |
-| Donations | `POST /api/demo/medicines`, `POST /api/demo/photos`, admin review and persisted events |
-| Discovery / requests | `GET /api/demo/browse`, request, decision and scheduling endpoints |
-| Completion | Donor-only code retrieval; requesting NGO's attempt-limited confirmation |
-| Administration | NGO verification, account summary and audit monitoring |
-| Review guard | Protected capability plus minimal database readiness endpoint |
-
-See [API-DOCUMENTATION.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/API-DOCUMENTATION.md) for methods, permissions, payloads and error handling. No public reset or seed endpoint exists.
-
-## 15. Database structure
-
-Five core tables: `users`, `ngo_profiles`, `medicines`, `requests`, `notifications`.
-
-Five workflow extensions: `demo_medicine_details`, `demo_photos`, `demo_request_details`, `demo_events`, `demo_ngo_applications`.
-
-Dedicated review adds `review_environment` as an isolation/schema/expiry marker. Foreign keys, quantity constraints and row-lock reservation prevent unauthorized or overcommitted transitions. Label images are re-encoded BLOBs, independent of Render's ephemeral disk. No hosted initialization or migration has been run.
-
-## 16. Security features
-
-- Public registration disabled by default; no public administrator signup.
-- Exact local-auth guard and local-only `@medbridge.test` identity policy preserved.
-- Review profile defaults disabled, rejects ordinary/local identities and requires a proven dedicated database and private role login.
-- Server-enforced review deadline: **end of 22 November 2026, Asia/Kolkata** (extended from the original 27 October deadline). Existing JWTs do not bypass expiry.
-- BCrypt hashes, in-memory browser JWTs, ownership/role/verification checks and bounded handoff attempts.
-- Hosted review database requires hostname-verifying TLS and restricted DML permissions; no startup schema reset.
-- Bounded per-peer rate limiting, safe errors, no-store responses and exact CORS origin.
-
-[Security and limitations](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/SECURITY-AND-DEMO-LIMITATIONS.md) explains residual risks and future real-user requirements.
-
-## 17. Testing results
-
-Latest local verification: [PROJECT-STATUS.md](https://github.com/aswinudhayasivam-create/MedBridge/blob/feature/tidb-hosted-review/PROJECT-STATUS.md). All reported numbers are from actual commands. Both GitHub Actions workflows passed for the published TiDB branch; actual hosted workflow acceptance remains separate.
-
-| Check | Latest result |
-| --- | --- |
-| Java 17 Maven verification | 139 passed in latest TiDB migration preparation; not an end-to-end hosted acceptance test |
-| Local demo / original authentication / review MySQL integration | 3 / 1 / 5 passed; schema checks passed |
-| Vitest | 51 passed |
-| Frontend safety | 16 passed |
-| npm audit / production-only audit | 0 vulnerabilities in both |
-| Production and explicit review builds | Passed, including deliberately misconfigured flag regressions |
-| Browser / restart / responsive checks | Passed locally; review rehearsal completed; both databases unchanged across backend restart; 120 review overflow checks passed |
-
-## 18. Project limitations
-
-Assisted in-browser OCR only suggests label text; the donor always confirms it. NGO verification and medicine screening are fictional, not medical/regulatory approval. Collection and receipt are one simulated transition. The same NGO cannot re-request a listing after a terminal decision because the original uniqueness constraint is retained. Review quotas are process-local and may be shared behind a proxy; free hosting has cold starts. Hosted connectivity, TLS CA, database recovery and reviewer exposure remain unverified pending approval.
-
-## 19. Future enhancements
-
-Formal medicine/legal review, real NGO identity validation, revocable sessions, audited migrations/backups, stronger distributed abuse controls, independent received status and accessible user testing. Public accounts and physical transfers require a separate approved release; the review deadline must not be extended as a shortcut.
-
-## 20. Contributors and project status
-
-Maintainer: **Aswin Udhaya** ([aswinudhayasivam-create](https://github.com/aswinudhayasivam-create)). Current work: [`feature/tidb-hosted-review`](https://github.com/aswinudhayasivam-create/MedBridge/tree/feature/tidb-hosted-review); all historical commits are preserved. Each new commit changes exactly one file.
-
-This is a college engineering demonstration for October 26, 2026. Local implementation is verified, and a temporary protected hosted review demo is online until 22 November 2026. The TiDB migration branch is published, but it has not been merged into `main`. No production account activation is implied.
+[API reference](API-DOCUMENTATION.md) · [Audit and roadmap](docs/AUDIT.md) · [Changes](CHANGELOG.md) · [Isolated TiDB setup](docs/TIDB-REVIEW-MIGRATION.md) · [Contact via GitHub](https://github.com/aswinudhayasivam-create/MedBridge/issues)
