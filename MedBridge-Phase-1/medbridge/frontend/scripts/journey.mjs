@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 
@@ -61,13 +62,14 @@ try {
   await button(donor, 'Create account');
   await donor.waitForURL('**/dashboard');
   await visit(donor, '/donations/new');
-  const title = 'Sample pack ' + randomUUID().slice(0, 8);
-  const expiry = new Date().getUTCFullYear() + 2 + '-08-01';
-  await fill(donor, 'Medicine name', title);
-  await fill(donor, 'Expiry date', expiry);
-  await fill(donor, 'Batch number', 'SAMPLE');
+  await button(donor, 'Use synthetic sample details');
+  const title = await donor.getByLabel('Medicine name').inputValue();
+  const expiry = await donor.getByLabel('Expiry date').inputValue();
   await button(donor, 'Continue →');
-  await donor.locator('input[type=file]').setInputFiles('public/demo-synthetic-label.png');
+  const downloaded = donor.waitForEvent('download');
+  await button(donor, 'Download synthetic sample label');
+  const sample = await downloaded;
+  await donor.locator('input[type=file]').setInputFiles({name: sample.suggestedFilename(), mimeType: 'image/png', buffer: await readFile(await sample.path())});
   await donor.getByRole('checkbox').check();
   await button(donor, 'Continue →');
   for (const box of await donor.getByRole('checkbox').all()) await box.check();

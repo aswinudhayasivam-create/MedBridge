@@ -11,11 +11,13 @@
     "test:safety": "node --test src/test/*.node.test.js",
     "test:watch": "vitest",
     "dev:local-auth": "vite --mode local-auth --host 127.0.0.1",
-    "test:journey": "node scripts/journey.mjs"
+    "test:journey": "node scripts/journey.mjs",
+    "test:ocr-browser": "node scripts/ocr-offline.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "6.0.2",
     "@fontsource-variable/fraunces": "6.0.4",
+    "@tesseract.js-data/eng": "1.0.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

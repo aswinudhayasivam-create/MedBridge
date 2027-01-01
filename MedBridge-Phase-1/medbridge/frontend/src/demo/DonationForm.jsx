@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DateEntry from './DateEntry';
 import { recognizeLabel, extractCandidates } from '../lib/ocr';
+import { downloadSyntheticLabel, syntheticSample } from '../lib/synthetic-label.js';
 import { Field, Photo } from './Shared';
 export default function DonationForm({ run }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
+  const [sample] = useState(() => syntheticSample());
+  const [sampleError, setSampleError] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [ocr, setOcr] = useState({ state: 'idle', progress: 0 });
@@ -54,7 +57,7 @@ export default function DonationForm({ run }) {
   async function scan(file) {
     setOcr({ state: 'running', progress: 0 });
     try {
-      const text = await recognizeLabel(file);
+      const text = await recognizeLabel(file, progress => setOcr({ state: 'running', progress }));
       const found = extractCandidates(text);
       if (found.name || found.batch || found.expiry) {
         setOcr({ state: 'suggested', found });
@@ -90,6 +93,12 @@ export default function DonationForm({ run }) {
       <form className="demo-card demo-form" onSubmit={advance}>
         {step === 0 && (
           <>
+            <button
+              type="button"
+              onClick={() => setForm(current => ({ ...current, ...sample, form: 'Tablets', photoConfirmed: false }))}
+            >
+              Use synthetic sample details
+            </button>
             <Field label="Medicine name">
               <input required maxLength={200} value={form.name} onChange={change('name')} />
             </Field>
@@ -139,9 +148,18 @@ export default function DonationForm({ run }) {
             <p>
               Upload only a computer-created sample label. No real prescriptions or patient information.
             </p>
-            <a href="/demo-synthetic-label.png" download className="demo-primary">
+            <button
+              type="button"
+              className="demo-primary"
+              onClick={() => {
+                try { downloadSyntheticLabel(sample); setSampleError(false); }
+                catch { setSampleError(true); }
+              }}
+            >
               Download synthetic sample label
-            </a>
+            </button>
+            <small>Sample batch {sample.batch} · expiry {sample.expiry}. Use the matching sample details or enter your own.</small>
+            {sampleError && <p role="alert">Sample label unavailable. Try another browser or upload your own fictional PNG or JPEG.</p>}
             <Field label="Synthetic PNG or JPEG, under 1 MB">
               <input
                 type="file"
@@ -162,10 +180,12 @@ export default function DonationForm({ run }) {
                   Read label with OCR
                 </button>
                 <small>
-                  Optional. Your browser downloads the reader and processes the image locally. Manual
-                  entry always works.
+                  Optional. The reader and English model are served by MedBridge, not an external service.
+                  Your browser processes the image locally. You can always enter details manually.
                 </small>
-                {ocr.state === 'running' && <p role="status">Reading the label in your browser…</p>}
+                {ocr.state === 'running' && (
+                  <p role="status">Reading the label in your browser… {Math.round(ocr.progress * 100)}%</p>
+                )}
                 {ocr.state === 'suggested' && (
                   <div className="demo-mint">
                     <strong>Assisted OCR suggestion · confirm the details</strong>

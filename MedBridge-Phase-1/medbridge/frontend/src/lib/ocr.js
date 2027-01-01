@@ -1,33 +1,49 @@
-// Assisted label OCR for the fictional donation demo.
-// Tesseract.js runs entirely in the donor's browser (WebAssembly): the label
-// image is processed on the donor's device and is never sent to an OCR service.
-// On first use the static engine and English language assets download from the
-// public jsDelivr CDN; no image data travels with those requests.
-// OCR only suggests candidate details. It never auto-accepts anything: the
-// donor must still confirm the candidate fields, and a fictional administrator
-// still reviews every submission. Any failure falls back to manual entry.
+import { OCR_ASSET_PATH } from './ocr-path.js';
 
-let workerPromise;
-
-async function getWorker(onProgress) {
-  if (!workerPromise) {
-    workerPromise = import('tesseract.js').then(({ createWorker }) =>
-      createWorker('eng', 1, {
-        logger: message => {
-          if (message && message.status === 'recognizing text' && typeof onProgress === 'function') {
-            onProgress(message.progress);
-          }
-        },
-      }),
-    ).catch(error => { workerPromise = null; throw error; });
-  }
-  return workerPromise;
-}
+// Assisted label OCR is optional and runs entirely on the donor's device.
+// The worker, WebAssembly engine and English model ship with this app; first
+// use does not contact a CDN. Manual review is always required.
+const timeoutMs = 60_000;
 
 export async function recognizeLabel(imageFile, onProgress) {
-  const worker = await getWorker(onProgress);
-  const { data } = await worker.recognize(imageFile);
-  return (data && data.text) || '';
+  const { createWorker } = await import('tesseract.js');
+  const assetRoot = new URL(import.meta.env.BASE_URL + OCR_ASSET_PATH + '/', window.location.origin);
+  let worker;
+  let timer;
+  let stopped = false;
+  let rejectWorker;
+  const workerError = new Promise((_, reject) => { rejectWorker = reject; });
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Label reading timed out')), timeoutMs);
+  });
+
+  try {
+    // The library can report initialization errors through errorHandler before
+    // createWorker settles. Race those errors and a deadline to permit manual entry.
+    const startup = createWorker('eng', 1, {
+      workerPath: new URL('worker.min.js', assetRoot).href,
+      corePath: assetRoot.href,
+      langPath: assetRoot.href,
+      workerBlobURL: false,
+      errorHandler: error => rejectWorker(new Error(String(error))),
+      logger: message => {
+        if (!stopped && message?.status === 'recognizing text' && typeof onProgress === 'function') {
+          onProgress(message.progress);
+        }
+      },
+    }).then(async instance => {
+      if (stopped) await instance.terminate();
+      else worker = instance;
+      return instance;
+    });
+    await Promise.race([startup, workerError, timeout]);
+    const { data } = await Promise.race([worker.recognize(imageFile), workerError, timeout]);
+    return data?.text || '';
+  } finally {
+    stopped = true;
+    clearTimeout(timer);
+    if (worker) await worker.terminate();
+  }
 }
 
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };

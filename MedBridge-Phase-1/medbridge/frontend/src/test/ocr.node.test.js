@@ -33,3 +33,19 @@ test('suggestions only: result carries no confirmation flag', () => {
   assert.equal('photoConfirmed' in found, false);
   assert.equal('confirmed' in found, false);
 });
+
+test('dynamically dated sample follows the local calendar and remains at least three months away', async () => {
+  const { syntheticSample } = await import('../lib/synthetic-label.js');
+  for (const [reference, expiry] of [
+    ['2027-01-31T18:29:59Z', '2028-01-01'],
+    ['2027-01-31T18:30:00Z', '2028-02-01'],
+    ['2027-12-31T18:30:00Z', '2029-01-01'],
+    ['2028-02-29T20:00:00Z', '2029-03-01'],
+  ]) {
+    const sample = syntheticSample(new Date(reference), '1a2b3c4d');
+    assert.equal(sample.expiry, expiry);
+    assert.equal(sample.batch, 'DEMO-1A2B3C4D');
+    const parsed = extractCandidates(`SYNTHETIC DEMO LABEL - NOT FOR MEDICAL USE\n${sample.name}\nBatch: ${sample.batch}\nExpiry: ${sample.expiry}`);
+    assert.deepEqual(parsed, sample);
+  }
+});
