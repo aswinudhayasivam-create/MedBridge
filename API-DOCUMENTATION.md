@@ -1,6 +1,6 @@
 # MedBridge API
 
-All data is synthetic. Use JSON except for photo uploads. The local browser checks the loopback capability before login. A dedicated review build checks its own capability before sending credentials or tokens. Authentication uses email and password, with no invitation key. Send the returned token in the Authorization header using the Bearer scheme. Roles and verification are read from the database.
+All data is synthetic. Use JSON except for photo uploads. The local browser checks the loopback capability before login. A dedicated review build checks its own capability before sending credentials or tokens. Authentication uses email and password, with no invitation key. Send the returned token in the Authorization header using the Bearer scheme. Roles, verification and active token fingerprints are checked in the database.
 
 | Method | Path | Access |
 | --- | --- | --- |
@@ -11,6 +11,9 @@ All data is synthetic. Use JSON except for photo uploads. The local browser chec
 | POST | `/api/auth/register` | Opt-in local only. Send name, email, password and role DONOR or NGO. NGOs add orgName, licenseNo and serviceArea. Omit both coordinates for the test area. |
 | POST | `/api/auth/login` | Email and password. Returns token, tokenType, expiresInSeconds and user |
 | GET | `/api/auth/me` | Current profile |
+| POST | `/api/auth/logout` | Revokes presented session |
+| POST | `/api/auth/recovery-code` | Local individual donor/NGO only; `{password}`; returns single-use code and expiry |
+| POST | `/api/auth/recover` | Local only; `{code,password}`; consumes recovery code, resets password and revokes all sessions |
 | GET | `/api/roles/donor`, `/api/roles/ngo`, `/api/roles/admin` | Matching role required. NGO must be verified. |
 
 ## Shared fictional workflows
@@ -28,6 +31,8 @@ All data is synthetic. Use JSON except for photo uploads. The local browser chec
 | POST | `/api/demo/medicines/{id}/requests` | Verified NGO. `{quantity, note}`, available quantity and duplicate checks |
 | GET | `/api/demo/requests` | Owning donor/requesting NGO or administrator |
 | POST | `/api/demo/requests/{id}/decision` | Owning donor. `{approve, note}`, transactional reservation |
+| POST | `/api/demo/requests/{id}/cancel` | Owning donor, requesting NGO or administrator; `{note}`; idempotent cancellation of pending/accepted request |
+| GET | `/api/demo/accounts` | Administrator only, paged account list |
 | POST | `/api/demo/requests/{id}/schedule` | Owning donor. Send `{when, note}` within seven days in IST or `{immediate: true, note}` for now |
 | GET | `/api/demo/requests/{id}/code` | Owning donor only, no-store. never share in public documentation |
 | POST | `/api/demo/requests/{id}/collect` | Verified requesting NGO. `{code}`, expiry/five-attempt limit/repeat-completion checks |
@@ -46,3 +51,9 @@ Submitted (`LISTED` internally) → admin `APPROVED` or `REJECTED`. NGO request 
 ## Errors
 
 The API returns 400 for malformed input or invalid transitions, 401 for missing authentication, 403 for insufficient permissions, 404 for missing records, 409 for conflicts and 503 for unavailable modes. Very large multipart uploads may return 413. Review mode applies a per-peer limit of 300 requests and 10 login requests per minute. The limiter returns 429 with a Retry-After header.
+
+## Paging, retries and maintenance
+
+`GET /api/demo/medicines`, `/requests` and `/accounts` accept `limit` (1–100, default 50) and `before` (exclusive numeric record ID, default highest signed 64-bit value). Results are ordered newest ID first, and `/requests?collection=true` includes accepted, collected, and cancelled records. Use the last record's ID for the next page. Summary returns only the latest 20 entries of each record type plus independent counts. Browse remains limited geographically.
+
+A successful donation POST can be retried with the same photoId and identical fields; it returns the original ID without duplicated records or notifications. An uploaded label is single-use for new listings. Cancel an open request with a note; repeat cancellation does not add stock twice. Housekeeping runs once a minute in the isolated demo modes. It releases expired medicine, revoked NGO and lapsed reservations and removes unused uploads older than 24 hours. No production or physical medication transfer is supported.

@@ -77,7 +77,7 @@ Open separate browser tabs for each role. Sessions live in memory, so reloading 
 | Verified NGO | divya@medbridge.test | Search for the approved pack and request a quantity |
 | Pending NGO | pending@medbridge.test | Check that browsing is restricted before approval |
 
-1. Create a donor with a fictional email and a unique test password. The app assigns a shared test location without collecting GPS data. Open **New donation** and use the [sample label](MedBridge-Phase-1/medbridge/frontend/public/demo-synthetic-label.png) or your own synthetic PNG/JPEG up to 1 MB. Use a date at least three months away. Confirm the label and submit.
+1. Create a donor with a fictional email and a unique test password. The app assigns a shared test location without collecting GPS data. Open **New donation** and use **Use synthetic sample details**, then download the generated sample label, or upload your own synthetic PNG/JPEG up to 1 MB. Use a date at least three months away. Confirm the label and submit.
 2. In the admin tab open **Medicine review**, check the pack, write a note and approve. In the verified NGO tab open **Browse donations**, choose the pack and send a request.
 3. Back in the donor tab open **NGO requests**, accept with a note and schedule collection now or within seven days, in India Standard Time. Reveal the code privately. In the NGO tab open **Collections** and enter it. Reopen a page from the menu to fetch recent changes.
 
@@ -90,13 +90,16 @@ APP_ALLOW_REGISTRATION=true mvn -Dtest=LocalAuthMySqlIT test
 APP_DEMO_WORKFLOWS=true mvn -Dtest=DemoMySqlIT test
 ```
 
-From the frontend directory, run `npm test`, `npm run test:safety`, `npm audit` and `npm run build`. With both local servers running, use `npx playwright install chromium` followed by `npm run test:journey`. This creates a test donor, listing and collection in the local database and checks key mobile screens with axe. Use a disposable database.
+From the frontend directory, run `npm test`, `npm run test:safety`, `npm audit` and `npm run build`. With both local servers running, use `npx playwright install chromium` followed by `npm run test:journey`. Use `npm run test:ocr-browser` for the cold-browser OCR and manual fallback check. This creates a test donor, listing and collection in the local database and checks key mobile screens with axe. Use a disposable database.
 
 ## Limits
 
 - A simulation only. The app cannot validate clinical suitability, actual NGO licences, physical storage, chain of custody or legal permission. Never upload personal or medical data.
-- The browser sends the sample image to the API for storage. Optional OCR downloads its engine and language assets on first use. Recognition can fail or be inaccurate. A human must check the label.
-- No password recovery, immediate JWT revocation, automatic reservation release, real-time updates or scheduled file cleanup. Codes expire 24 hours after the appointment. Five failed attempts require the donor to reschedule.
-- The previous hosted review is closed. This branch has no live demo. Local behavior was exercised with MySQL. TiDB deployment, restart and concurrency behavior remain unverified.
+- The browser sends the sample image to the API for storage. Optional OCR serves its engine and English model from the application origin. It does not need a third-party network connection when the local application server is running. Recognition can fail or be inaccurate. A human must check the label.
+- A local, individually registered donor or NGO can generate a one-use recovery code after re-entering their password. Store it privately; it expires after 30 days. Recovery is not available for shared demo credentials, administrators or hosted review identities. Explicit sign-out revokes that session on the server when the request succeeds; recovery invalidates all existing sessions. Closing or refreshing a browser still merely clears in-memory state.
+- Cancel a pending or accepted request from its card. Unscheduled accepted reservations lapse after seven days; scheduled ones release stock 24 hours after code expiry. Expired medicines and revoked NGO reservations are released by periodic housekeeping while the backend runs. Collected inventory stays consumed. A retry using the same uploaded label and unchanged donation returns the original record; a different listing requires a new upload. Unused label uploads become eligible for cleanup after 24 hours.
+- Dashboard totals are computed separately from recent records. Donation, request and account lists load 50 records at a time. The browse list remains a geographic demo search; real-time updates and full large-scale profiling are not implemented.
+- Existing local-auth databases automatically create the new authentication tables when starting the upgraded backend. For other manually initialized isolated databases, apply [auth-session-migration.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/auth-session-migration.sql) as the schema owner before starting. Previous bearer tokens cannot survive the upgrade; sign in again. Existing demo tables can also add the two lookup indexes with [demo-photo-index-migration.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/demo-photo-index-migration.sql); fresh tables include them.
+- The previous hosted review is closed. A hosted frontend preview is not proof of working authentication or database connectivity. No full hosted demo has been verified. Local behavior was exercised with MySQL. TiDB deployment, restart and concurrency behavior remain unverified.
 
 [API reference](API-DOCUMENTATION.md) · [Audit and roadmap](docs/AUDIT.md) · [Changes](CHANGELOG.md) · [Isolated TiDB setup](docs/TIDB-REVIEW-MIGRATION.md) · [Contact via GitHub](https://github.com/aswinudhayasivam-create/MedBridge/issues)

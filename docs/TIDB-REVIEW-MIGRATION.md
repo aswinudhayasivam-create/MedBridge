@@ -1,10 +1,10 @@
 # Isolated review database
 
-The local app requires no schema migration. The review initializer now targets a **fresh, empty** `medbridgeportfolio` database. The earlier database and published identities must remain retired. No data, privileges or credentials were copied. Do not apply the scripts to an existing installation.
+The local-auth app automatically creates the two additive authentication tables. For a manually managed isolated database, apply [auth-session-migration.sql](../MedBridge-Phase-1/medbridge/backend/src/main/resources/auth-session-migration.sql) before starting the upgraded backend. Existing bearer tokens must be replaced by signing in again. The review initializer now targets a **fresh, empty** `medbridgeportfolio` database. The earlier database and published identities must remain retired. No data, privileges or credentials were copied. Do not apply the scripts to an existing installation.
 
 ## SQL order
 
-1. [schema.sql](../MedBridge-Phase-1/medbridge/backend/src/main/resources/schema.sql) creates the five base tables.
+1. [schema.sql](../MedBridge-Phase-1/medbridge/backend/src/main/resources/schema.sql) creates the five base tables and two authentication tables (13 tables and 13 foreign keys after all three scripts).
 2. [demo-schema.sql](../MedBridge-Phase-1/medbridge/backend/src/main/resources/demo-schema.sql) adds the workflow records.
 3. [review-schema.sql](../MedBridge-Phase-1/medbridge/backend/src/main/resources/review-schema.sql) adds the environment marker. It records the purpose `SYNTHETIC_PORTFOLIO_ONLY`, version 1 and an expiry seven days after initialization, in UTC. Reapplying the insert cannot renew an existing marker.
 

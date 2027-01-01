@@ -20,3 +20,24 @@
 **/.env.*
 !**/.env.example
 **/.attach_pid*
+
+# Preserve main's local build and editor exclusions.
+**/*.class
+**/*.jar
+**/*.war
+**/hs_err_pid*
+**/node_modules/
+**/dist/
+**/.npm/
+**/coverage/
+**/logs/
+**/*.db
+**/*.sqlite*
+**/.idea/
+**/*.iml
+**/.vscode/
+**/.project
+**/.classpath
+**/.settings/
+**/.DS_Store
+**/Thumbs.db
