@@ -132,7 +132,7 @@ try {
                 Require-LocalDocker
                 Set-ChildEnvironment 'SPRING_PROFILES_ACTIVE' 'local-auth'
                 Set-ChildEnvironment 'SPRING_DATASOURCE_URL' $jdbc
-                Set-ChildEnvironment 'APP_ALLOW_REGISTRATION' $(if (-not $EnableDemo -and ($EnableRegistration -or $Action -eq 'IntegrationTests')) { 'true' } else { 'false' })
+                Set-ChildEnvironment 'APP_ALLOW_REGISTRATION' $(if ($EnableRegistration -or (-not $EnableDemo -and $Action -eq 'IntegrationTests')) { 'true' } else { 'false' })
                 if ($Action -eq 'IntegrationTests') {
                     # Explicit selection includes *IT, which is deliberately excluded from ordinary unit tests.
                     $mavenArgs = @('-B', $(if ($EnableDemo) { '-Dtest=DemoMySqlIT' } else { '-Dtest=LocalAuthMySqlIT' }), 'test')

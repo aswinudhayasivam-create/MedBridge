@@ -19,7 +19,7 @@ export function createReviewClient({ enabled, baseUrl, fetcher = globalThis.fetc
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 20000);
     try {
       const multipart = body instanceof FormData;
-      const response = await fetcher(baseUrl + path, { method, credentials: 'omit', cache: 'no-store', signal: controller.signal,
+      const response = await fetcher(baseUrl.replace(/\/$/, '') + path, { method, credentials: 'omit', cache: 'no-store', signal: controller.signal,
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(!multipart && body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }) });
@@ -36,11 +36,11 @@ export function createReviewClient({ enabled, baseUrl, fetcher = globalThis.fetc
   }
   return async function request(path, options = {}) {
     if (!enabled) throw new ApiError('Review access is unavailable.', 403);
-    if (!/^\/api\/(?:auth\/(?:login|me)|demo\/)/.test(path) || path.includes('..') || path.includes('#') || path.includes('\\')) throw new ApiError('Invalid review route.', 400);
+    if (!/^\/api\/(?:auth\/(?:login|me)$|demo\/)/.test(path) || path.includes('..') || path.includes('#') || path.includes('\\')) throw new ApiError('Invalid review route.', 400);
     const capability = await send('/api/auth/review-mode');
     if (capability?.environment !== 'isolated-review' || capability.reviewEnabled !== true || capability.registrationEnabled !== false || capability.syntheticOnly !== true
       || !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= now()
-      || Date.parse(capability.expiresAt) > Date.parse('2026-11-22T18:30:00Z')) throw new ApiError('Review access has expired or is unavailable.', 403);
+      || Date.parse(capability.expiresAt) > now() + 7 * 86400000) throw new ApiError('Review access has expired or is unavailable.', 403);
     return send(path, options);
   };
 }

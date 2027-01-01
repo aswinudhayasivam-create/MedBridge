@@ -4,9 +4,9 @@ $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
 $backend=Join-Path $repo 'MedBridge-Phase-1\medbridge\backend'
 $frontend=Join-Path $repo 'MedBridge-Phase-1\medbridge\frontend'
-$privateDir=Join-Path $repo '.review'
+$privateDir=Join-Path $repo '.review/portfolio'
 $privateFile=Join-Path $privateDir 'local.env'
-$container='medbridge-review-local-20261026-v2'
+$container='medbridge-review-local-portfolio-v1-v2'
 $prior=@{}
 function Set-ReviewEnvironment([string]$Name,[string]$Value){
     if(-not $prior.ContainsKey($Name)){$prior[$Name]=[Environment]::GetEnvironmentVariable($Name,'Process')}
@@ -18,11 +18,11 @@ try {
     if($Action -eq 'PrepareDatabase' -and -not (Test-Path -LiteralPath $privateFile)){
         New-Item -ItemType Directory -Force -Path $privateDir | Out-Null
         $settings=@{
-            REVIEW_ENABLED='true';REVIEW_PURPOSE='FICTIONAL_COLLEGE_REVIEW_ONLY';REVIEW_TRANSPORT='loopback-test'
+            REVIEW_ENABLED='true';REVIEW_PURPOSE='SYNTHETIC_PORTFOLIO_ONLY';REVIEW_TRANSPORT='loopback-test'
             REVIEW_BIND_ADDRESS='127.0.0.1';REVIEW_FRONTEND_ORIGIN='http://127.0.0.1:5174'
-            REVIEW_DB_URL='jdbc:mysql://127.0.0.1:13307/medbridgereview20261026?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC'
-            REVIEW_DB_USERNAME='mb_review_local';REVIEW_EXPIRES_AT='2026-10-26T18:30:00Z'
-            REVIEW_DB_PASSWORD=(New-ReviewSecret);REVIEW_ACCESS_KEY=(New-ReviewSecret);REVIEW_JWT_SECRET=(New-ReviewSecret)
+            REVIEW_DB_URL='jdbc:mysql://127.0.0.1:13307/medbridgeportfolio?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC'
+            REVIEW_DB_USERNAME='mb_review_local';REVIEW_EXPIRES_AT=[DateTime]::UtcNow.AddDays(6).ToString('yyyy-MM-ddTHH:mm:ssZ')
+            REVIEW_DB_PASSWORD=(New-ReviewSecret);REVIEW_JWT_SECRET=(New-ReviewSecret)
             REVIEW_DONOR_PASSWORD=(New-ReviewSecret);REVIEW_NGO_PASSWORD=(New-ReviewSecret)
             REVIEW_PENDING_PASSWORD=(New-ReviewSecret);REVIEW_ADMIN_PASSWORD=(New-ReviewSecret);MYSQL_ROOT_PASSWORD=(New-ReviewSecret)
         }
@@ -44,11 +44,11 @@ try {
             & docker info --format '{{.OSType}}' 2>$null | Out-Null;if($LASTEXITCODE -ne 0){throw 'Start the existing Docker Linux engine first.'}
             $existing=& docker ps -aq --filter "name=^/$container$"
             if(-not $existing){
-                & docker create --name $container --label 'com.medbridge.review-test=20261026' --publish '127.0.0.1:13307:3306' --tmpfs '/var/lib/mysql:rw,nosuid,size=1g' --env MYSQL_ROOT_PASSWORD --env 'MYSQL_DATABASE=medbridgereview20261026' mysql:8.4 | Out-Null
+                & docker create --name $container --label 'com.medbridge.review-test=portfolio-v1' --publish '127.0.0.1:13307:3306' --tmpfs '/var/lib/mysql:rw,nosuid,size=1g' --env MYSQL_ROOT_PASSWORD --env 'MYSQL_DATABASE=medbridgeportfolio' mysql:8.4 | Out-Null
                 if($LASTEXITCODE -ne 0){throw 'Could not create isolated review test container; no existing containers changed.'}
             }
             $ownership=& docker inspect --format '{{index .Config.Labels "com.medbridge.review-test"}}' $container
-            if($ownership -ne '20261026'){throw 'Container ownership is uncertain; leaving it untouched.'}
+            if($ownership -ne 'portfolio-v1'){throw 'Container ownership is uncertain; leaving it untouched.'}
             & docker start $container | Out-Null
             $healthy=$false
             for($attempt=0;$attempt -lt 60;$attempt++){
@@ -56,9 +56,9 @@ try {
                 if($LASTEXITCODE -eq 0){$healthy=$true;break};Start-Sleep -Seconds 2
             }
             if(-not $healthy){throw 'Review test MySQL did not become ready.'}
-            $sql='USE medbridgereview20261026;'+[Environment]::NewLine
+            $sql='USE medbridgeportfolio;'+[Environment]::NewLine
             foreach($file in 'schema.sql','demo-schema.sql','review-schema.sql'){$sql+=Get-Content -LiteralPath (Join-Path $backend "src\main\resources\$file") -Raw;$sql+=[Environment]::NewLine}
-            $sql+="CREATE USER IF NOT EXISTS 'mb_review_local'@'%' IDENTIFIED BY '$env:REVIEW_DB_PASSWORD'; GRANT SELECT,INSERT,UPDATE,DELETE ON medbridgereview20261026.* TO 'mb_review_local'@'%';"
+            $sql+="CREATE USER IF NOT EXISTS 'mb_review_local'@'%' IDENTIFIED BY '$env:REVIEW_DB_PASSWORD'; GRANT SELECT,INSERT,UPDATE,DELETE ON medbridgeportfolio.* TO 'mb_review_local'@'%';"
             $sql | & docker exec -i $container sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' | Out-Null
             if($LASTEXITCODE -ne 0){throw 'Isolated review schema preparation failed.'}
             Write-Output 'Local review test database prepared on 127.0.0.1:13307. Private credentials remain in ignored .review/local.env. Container data is temporary; backend restart preserves it.'

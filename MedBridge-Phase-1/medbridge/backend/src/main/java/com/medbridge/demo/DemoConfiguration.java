@@ -27,8 +27,8 @@ public class DemoConfiguration {
             new ResourceDatabasePopulator(new ClassPathResource("demo-schema.sql")).execute(db.getDataSource());
             // Intentionally public FICTIONAL demo credentials. Never used outside the exact guarded database.
             provision(db,passwords,"Meera K","meera@medbridge.test","DemoDonor2026!","DONOR",false,null,null);
-            provision(db,passwords,"Divya Rao","divya@medbridge.test","DemoNgo2026!","NGO",true,"GreenCross Foundation","DEMO-GREEN-2026");
-            provision(db,passwords,"HopeCare Contact","pending@medbridge.test","DemoPending2026!","NGO",false,"HopeCare Foundation","DEMO-HOPE-2026");
+            provision(db,passwords,"Divya Rao","divya@medbridge.test","DemoNgo2026!","NGO",true,"Verified test NGO","DEMO-GREEN-2026");
+            provision(db,passwords,"Test contact","pending@medbridge.test","DemoPending2026!","NGO",false,"Pending test NGO","DEMO-HOPE-2026");
             provision(db,passwords,"MedBridge Review Team","admin@medbridge.test","DemoAdmin2026!","ADMIN",false,null,null);
         };
     }

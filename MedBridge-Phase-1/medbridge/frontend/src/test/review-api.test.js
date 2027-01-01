@@ -28,7 +28,7 @@ describe('explicit protected reviewer transport',()=>{
   expect(fetcher).toHaveBeenCalledTimes(1);expect(fetcher.mock.calls[0][0]).toBe(apiBaseUrl+'/api/auth/review-mode');
   expect(fetcher.mock.calls[0][1]).not.toHaveProperty('body');
  });
- it('rejects expired or extended deadlines and registration routes',async()=>{
+ it('rejects expired or overlong windows and registration routes',async()=>{
   for(const expiresAt of ['2026-10-24T00:00:00Z','2027-01-01T00:00:00Z']){
    const fetcher=vi.fn().mockResolvedValue(response({...capability,expiresAt}));
    await expect(createReviewClient({enabled:true,baseUrl:apiBaseUrl,fetcher,now})('/api/auth/me')).rejects.toThrow(/expired/);

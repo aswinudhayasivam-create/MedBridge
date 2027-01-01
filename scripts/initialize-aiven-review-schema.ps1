@@ -13,7 +13,7 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-$database='medbridgereview20261026'
+$database='medbridgeportfolio'
 $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $resources=Join-Path $repo 'MedBridge-Phase-1\medbridge\backend\src\main\resources'
 $files=@('schema.sql','demo-schema.sql','review-schema.sql')
@@ -82,7 +82,7 @@ try {
   if (@(Compare-Object -ReferenceObject $expected -DifferenceObject $actual).Count -ne 0) {
     throw 'Review table-name inventory differs from the 11 expected tables.'
   }
-  $marker=SqlQuery "SELECT COUNT(*) FROM review_environment WHERE environment_id='medbridge-review-20261026' AND purpose='FICTIONAL_COLLEGE_REVIEW_ONLY' AND schema_version=1 AND expires_at='2026-10-26T18:30:00Z'"
+  $marker=SqlQuery "SELECT COUNT(*) FROM review_environment WHERE environment_id='medbridge-portfolio-v1' AND purpose='SYNTHETIC_PORTFOLIO_ONLY' AND schema_version=1 AND expires_at>DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%dT%H:%i:%sZ')"
   if ($marker -ne '1') { throw 'Review security marker mismatch.' }
   if ((SqlQuery 'SELECT COUNT(*) FROM users') -ne '0') { throw 'Unexpected account data in review schema.' }
   if ((SqlQuery "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='defaultdb'") -ne $before) {

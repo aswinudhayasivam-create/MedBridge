@@ -35,7 +35,7 @@ class ReviewMySqlIT {
         .withDatabaseName(ReviewModePolicy.DATABASE).withUsername("review_schema_owner").withPassword(secret())
         .withCreateContainerCmdModifier(cmd->cmd.getHostConfig().withPortBindings(new com.github.dockerjava.api.model.PortBinding(
             com.github.dockerjava.api.model.Ports.Binding.bindIpAndPort("127.0.0.1",13307),new com.github.dockerjava.api.model.ExposedPort(3306))));
-    static final java.util.concurrent.atomic.AtomicReference<Instant> NOW=new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-10-25T06:00:00Z"));
+    static final java.util.concurrent.atomic.AtomicReference<Instant> NOW=new java.util.concurrent.atomic.AtomicReference<>(ReviewModePolicyTest.BEFORE);
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     static class TestTime {
         @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
@@ -51,11 +51,12 @@ class ReviewMySqlIT {
         for(String resource:List.of("schema.sql","demo-schema.sql","review-schema.sql"))initializer.addScript(new org.springframework.core.io.ClassPathResource(resource));
         initializer.execute(owner);
         var jdbc=new JdbcTemplate(owner);
+        jdbc.update("UPDATE review_environment SET expires_at=?",ReviewModePolicyTest.LIMIT.toString());
         jdbc.execute("CREATE USER IF NOT EXISTS 'mb_review_fixture'@'%' IDENTIFIED BY '"+DATABASE_PASSWORD+"'");
         jdbc.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON "+ReviewModePolicy.DATABASE+".* TO 'mb_review_fixture'@'%'");
         Map<String,String> values=new HashMap<>(Map.ofEntries(
             Map.entry("app.review.enabled","true"),Map.entry("app.review.purpose",ReviewModePolicy.PURPOSE),Map.entry("app.review.transport","loopback-test"),
-            Map.entry("app.review.expires-at",ReviewModePolicy.HARD_STOP.toString()),
+            Map.entry("app.review.expires-at",ReviewModePolicyTest.LIMIT.toString()),
             Map.entry("server.address","127.0.0.1"),Map.entry("app.frontend-url","http://127.0.0.1:5174"),
             Map.entry("spring.datasource.url",ReviewModePolicy.LOCAL_URL),Map.entry("spring.datasource.username","mb_review_fixture"),
             Map.entry("spring.datasource.password",DATABASE_PASSWORD),Map.entry("spring.datasource.driver-class-name","com.mysql.cj.jdbc.Driver"),
@@ -82,7 +83,7 @@ class ReviewMySqlIT {
         assertEquals(201,response.getStatusCode().value());assertFalse(data(response).path("ocrPerformed").asBoolean());return data(response).path("photoId").asLong();
     }
     Map<String,Object> medicine(long photo,LocalDate expiry){return Map.ofEntries(Map.entry("name","Synthetic IT "+UUID.randomUUID()),Map.entry("form","Tablets"),Map.entry("category","General"),Map.entry("quantity",4),Map.entry("unit","strips"),Map.entry("expiry",expiry.toString()),Map.entry("batch","SYNTHETIC"),Map.entry("storage","Fictional cool dry storage"),Map.entry("sealed",true),Map.entry("declared",true),Map.entry("photoConfirmed",true),Map.entry("photoId",photo));}
-    long submit(long photo)throws Exception{var r=call(HttpMethod.POST,"/api/demo/medicines",medicine(photo,LocalDate.now().plusMonths(8)),donor);assertEquals(201,r.getStatusCode().value(),r.getBody());long id=data(r).path("medicineId").asLong();medicineIds.add(id);return id;}
+    long submit(long photo)throws Exception{var r=call(HttpMethod.POST,"/api/demo/medicines",medicine(photo,LocalDate.now(ZoneId.of("Asia/Kolkata")).plusMonths(8)),donor);assertEquals(201,r.getStatusCode().value(),r.getBody());long id=data(r).path("medicineId").asLong();medicineIds.add(id);return id;}
     long request(long id,String token)throws Exception{var r=call(HttpMethod.POST,"/api/demo/medicines/"+id+"/requests",Map.of("quantity",3,"note","Fictional demo request"),token);assertEquals(201,r.getStatusCode().value(),r.getBody());return data(r).path("requestId").asLong();}
     @Test void completePersistedJourneyAndSecurityBoundaries()throws Exception{
         donor=login("donor@review.medbridge.invalid",PASSWORDS.get("donor"));ngo=login("ngo@review.medbridge.invalid",PASSWORDS.get("ngo"));pending=login("pending@review.medbridge.invalid",PASSWORDS.get("pending"));admin=login("admin@review.medbridge.invalid",PASSWORDS.get("admin"));
@@ -93,8 +94,8 @@ class ReviewMySqlIT {
             assertEquals(403,call(HttpMethod.GET,"/api/demo/browse",null,pending).getStatusCode().value());
             assertEquals(503,call(HttpMethod.POST,"/api/auth/register",Map.of("name","Fictional","email","blocked@example.invalid","password",UUID.randomUUID().toString(),"role","DONOR"),null).getStatusCode().value());
             long photo=photo();
-            assertEquals(400,call(HttpMethod.POST,"/api/demo/medicines",medicine(photo,LocalDate.now().minusDays(1)),donor).getStatusCode().value());
-            assertEquals(400,call(HttpMethod.POST,"/api/demo/medicines",medicine(photo,LocalDate.now().plusMonths(2)),donor).getStatusCode().value());
+            assertEquals(400,call(HttpMethod.POST,"/api/demo/medicines",medicine(photo,LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(1)),donor).getStatusCode().value());
+            assertEquals(400,call(HttpMethod.POST,"/api/demo/medicines",medicine(photo,LocalDate.now(ZoneId.of("Asia/Kolkata")).plusMonths(2)),donor).getStatusCode().value());
             long id=submit(photo);
             assertFalse(call(HttpMethod.GET,"/api/demo/browse",null,ngo).getBody().contains("\"medicine_id\":"+id+","));
             assertEquals(403,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/review",Map.of("approve",true,"note","Not an admin"),donor).getStatusCode().value());
@@ -105,18 +106,22 @@ class ReviewMySqlIT {
             assertEquals(409,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/requests",Map.of("quantity",1,"note","Duplicate"),ngo).getStatusCode().value());
             assertEquals(403,call(HttpMethod.POST,"/api/demo/requests/"+request+"/decision",Map.of("approve",true,"note","Wrong owner role"),ngo).getStatusCode().value());
             assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+request+"/decision",Map.of("approve",true,"note","Accepted fictional request"),donor).getStatusCode().value());
-            var schedule=Map.of("when",LocalDateTime.now().plusHours(1).withNano(0).toString(),"note","Synthetic pickup zone; no real address");
+            var schedule=Map.of("when",LocalDateTime.now(ZoneId.of("Asia/Kolkata")).plusHours(1).withNano(0).toString(),"note","Synthetic pickup zone; no real address");
             assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+request+"/schedule",schedule,donor).getStatusCode().value());
             assertEquals(403,call(HttpMethod.GET,"/api/demo/requests/"+request+"/code",null,ngo).getStatusCode().value());
             assertFalse(call(HttpMethod.GET,"/api/demo/requests",null,ngo).getBody().contains("code_hash"));
             String code=data(call(HttpMethod.GET,"/api/demo/requests/"+request+"/code",null,donor)).path("code").asText();assertTrue(code.matches("[0-9]{4}"));
             var protectedCode=db.queryForMap("SELECT code_hash,code_cipher FROM demo_request_details WHERE request_id=?",request);assertNotEquals(code,protectedCode.get("code_hash"));assertNotEquals(code,protectedCode.get("code_cipher"));
+            assertEquals(400,call(HttpMethod.POST,"/api/demo/requests/"+request+"/collect",Map.of("code",code),ngo).getStatusCode().value());
+            schedule=Map.of("immediate","true","note","Ready for simulated collection");
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+request+"/schedule",schedule,donor).getStatusCode().value());
+            code=data(call(HttpMethod.GET,"/api/demo/requests/"+request+"/code",null,donor)).path("code").asText();
             String wrong=code.equals("0000")?"1111":"0000";
             for(int i=0;i<5;i++)assertEquals(400,call(HttpMethod.POST,"/api/demo/requests/"+request+"/collect",Map.of("code",wrong),ngo).getStatusCode().value());
             assertEquals(5,db.queryForObject("SELECT code_attempts FROM demo_request_details WHERE request_id=?",Integer.class,request));
             assertEquals(400,call(HttpMethod.POST,"/api/demo/requests/"+request+"/collect",Map.of("code",code),ngo).getStatusCode().value());
             call(HttpMethod.POST,"/api/demo/requests/"+request+"/schedule",schedule,donor);
-            db.update("UPDATE demo_request_details SET code_expires=? WHERE request_id=?",LocalDateTime.now().minusHours(1),request);
+            db.update("UPDATE demo_request_details SET code_expires=? WHERE request_id=?",LocalDateTime.now(ZoneId.of("Asia/Kolkata")).minusHours(1),request);
             assertEquals(400,call(HttpMethod.POST,"/api/demo/requests/"+request+"/collect",Map.of("code",code),ngo).getStatusCode().value());
             call(HttpMethod.POST,"/api/demo/requests/"+request+"/schedule",schedule,donor);
             code=data(call(HttpMethod.GET,"/api/demo/requests/"+request+"/code",null,donor)).path("code").asText();
@@ -168,7 +173,7 @@ class ReviewMySqlIT {
     }
     @Test void alreadyIssuedReviewJwtExpiresAtTheServerCutoff()throws Exception{
         String token=login("donor@review.medbridge.invalid",PASSWORDS.get("donor"));Instant prior=NOW.get();
-        try{NOW.set(ReviewModePolicy.HARD_STOP);assertEquals(503,call(HttpMethod.GET,"/api/demo/summary",null,token).getStatusCode().value());
+        try{NOW.set(ReviewModePolicyTest.LIMIT);assertEquals(503,call(HttpMethod.GET,"/api/demo/summary",null,token).getStatusCode().value());
             assertEquals(503,http.getForEntity("http://127.0.0.1:"+port+"/api/review/ready",String.class).getStatusCode().value());
         }finally{NOW.set(prior);}
     }

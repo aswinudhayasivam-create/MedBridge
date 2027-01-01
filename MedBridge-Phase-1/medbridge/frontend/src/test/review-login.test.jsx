@@ -12,7 +12,7 @@ it('shows separate private review entry without the public local account selecto
  expect(screen.queryByLabelText('Private review invitation key')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Donor',exact:true})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Admin',exact:true})).not.toBeInTheDocument();
- expect(screen.getByText(/expires at the end of 22 November/)).toBeInTheDocument();
+ expect(screen.getByText(/Private access is time-limited/)).toBeInTheDocument();
 });
 it('uses email and password without an invitation key and never autofills public credentials',async()=>{
  fireEvent.change(screen.getByLabelText('Email'),{target:{value:'donor@review.medbridge.invalid'}});

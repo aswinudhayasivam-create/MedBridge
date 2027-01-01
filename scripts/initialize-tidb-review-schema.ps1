@@ -12,7 +12,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($null -eq $OwnerPassword) -ne ($null -eq $RuntimePassword)){throw 'Provide both in-memory credentials or neither.'}
-$database='medbridgereview20261026'
+$database='medbridgeportfolio'
 $repo=Split-Path -Parent $PSScriptRoot
 $resources=Join-Path $repo 'MedBridge-Phase-1\medbridge\backend\src\main\resources'
 $pin=@{}
@@ -31,13 +31,12 @@ $files=@('schema.sql','demo-schema.sql','review-schema.sql')
 foreach($file in $files) { if(-not(Test-Path -LiteralPath (Join-Path $resources $file))) { throw 'Missing approved SQL source.' } }
 Write-Host 'TiDB review destination pin and local settings validated. TLS: VERIFY_IDENTITY.'
 if(-not $Apply) { Write-Host 'DRY RUN: no network, credentials, SQL, users or deployments executed.'; return }
-if([DateTime]::UtcNow -ge [DateTime]::Parse('2026-10-26T18:30:00Z').ToUniversalTime()) { throw 'Review deadline reached. Stop.' }
 & docker info --format '{{.OSType}}' 2>$null | Out-Null
 if($LASTEXITCODE -ne 0) { throw 'Docker Linux engine unavailable.' }
 # Lock stays outside Git and survives failures. Never remove it automatically.
 $stateDir=Join-Path $env:LOCALAPPDATA 'MedBridge\tidb-review-initialization'
 New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
-$lockPath=Join-Path $stateDir ($pin['username-prefix']+'-20261026.attempt')
+$lockPath=Join-Path $stateDir ($pin['username-prefix']+'-portfolio-v1.attempt')
 $lock=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
 $lock.Dispose()
 $old=[Environment]::GetEnvironmentVariable('MYSQL_PWD','Process')
@@ -111,7 +110,7 @@ try {
   Invoke-SecureQuery ($parent+"INSERT INTO medicines(donor_id,name,batch_no,expiry_date,quantity,category,estimated_value) VALUES(@donor,'Constraint probe','FICTIONAL','2027-01-01',$($values.Split(',')[0]),'General',$($values.Split(',')[1])); ROLLBACK;") $settings.ownerUser 3819
  }
  Invoke-SecureQuery "BEGIN; INSERT INTO notifications(user_id,type,message) VALUES(-1,'PROBE','Fictional constraint probe'); ROLLBACK;" $settings.ownerUser 1452
- if((Invoke-SecureQuery "SELECT COUNT(*) FROM review_environment WHERE environment_id='medbridge-review-20261026' AND purpose='FICTIONAL_COLLEGE_REVIEW_ONLY' AND schema_version=1 AND expires_at='2026-10-26T18:30:00Z'" $settings.ownerUser) -ne '1') { throw 'Security marker mismatch.' }
+ if((Invoke-SecureQuery "SELECT COUNT(*) FROM review_environment WHERE environment_id='medbridge-portfolio-v1' AND purpose='SYNTHETIC_PORTFOLIO_ONLY' AND schema_version=1 AND expires_at>DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%dT%H:%i:%sZ')" $settings.ownerUser) -ne '1') { throw 'Security marker mismatch.' }
  foreach($table in $expected | Where-Object {$_ -ne 'review_environment'}) { if((Invoke-SecureQuery "SELECT COUNT(*) FROM $table" $settings.ownerUser) -ne '0') { throw 'Unexpected seeded data.' } }
  Write-Host 'SUCCESS: 11 tables, 4 enforced CHECKs, 11 foreign keys, correct marker and zero seeded accounts. No other database was selected or written.'
  Write-Host 'Full TiDB application, concurrency, TLS-negative and restart tests remain mandatory before hosting.'

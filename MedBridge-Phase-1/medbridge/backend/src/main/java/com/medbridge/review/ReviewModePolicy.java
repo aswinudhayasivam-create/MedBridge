@@ -8,9 +8,9 @@ import org.springframework.core.env.Environment;
 
 /** A separate review boundary; never substitutes for the exact local-auth guard. */
 public class ReviewModePolicy {
-    public static final String DATABASE = "medbridgereview20261026";
-    public static final String PURPOSE = "FICTIONAL_COLLEGE_REVIEW_ONLY";
-    public static final Instant HARD_STOP = ZonedDateTime.of(2026, 11, 23, 0, 0, 0, 0, ZoneId.of("Asia/Kolkata")).toInstant();
+    public static final String DATABASE = "medbridgeportfolio";
+    public static final String PURPOSE = "SYNTHETIC_PORTFOLIO_ONLY";
+    public static final Duration MAX_WINDOW = Duration.ofDays(7);
     public static final String LOCAL_URL = "jdbc:mysql://127.0.0.1:13307/" + DATABASE + "?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC";
     private final Environment env;
     private final Clock clock;
@@ -38,7 +38,7 @@ public class ReviewModePolicy {
             require(PURPOSE.equals(property("app.review.purpose")));
             require(!env.getProperty("app.allow-registration", Boolean.class, false));
             require(!env.getProperty("app.demo-workflows", Boolean.class, false));
-            require(expiresAt().isAfter(now()) && !expiresAt().isAfter(HARD_STOP));
+            require(expiresAt().isAfter(now()) && !expiresAt().isAfter(now().plus(MAX_WINDOW)));
             require("none".equals(property("spring.jpa.hibernate.ddl-auto")) && "never".equals(property("spring.sql.init.mode")));
             require("com.mysql.cj.jdbc.Driver".equals(property("spring.datasource.driver-class-name")));
             for (String name : new String[]{"spring.datasource.hikari.jdbc-url", "spring.datasource.jndi-name", "spring.datasource.hikari.data-source-class-name"}) require(property(name).isBlank());
@@ -72,6 +72,7 @@ public class ReviewModePolicy {
                 String value = property(key);
                 require(value.length() >= (key.endsWith("password") ? 24 : 48) && value.length() <= 128);
                 require(value.chars().distinct().count() >= 12 && !value.toLowerCase(Locale.ROOT).contains("change_me"));
+                if (key.startsWith("app.review.")) require(value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72);
                 require(secrets.add(value));
             }
         } catch (RuntimeException invalid) {

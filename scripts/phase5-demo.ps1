@@ -8,7 +8,7 @@ try {
     if(Test-Path -LiteralPath $dockerBin){$env:PATH=$dockerBin+';'+$env:PATH}
     switch($Action){
         'Database' { & $launcher -Action Database }
-        'Backend' { & $launcher -Action Backend -EnableDemo }
+        'Backend' { & $launcher -Action Backend -EnableDemo -EnableRegistration }
         'Frontend' { & $launcher -Action Frontend -EnableSubmissions -EnableDemo }
         'Test' { & $launcher -Action IntegrationTests -EnableDemo }
         'StopDatabase' { & $launcher -Action StopDatabase }

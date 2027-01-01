@@ -7,4 +7,4 @@ CREATE TABLE IF NOT EXISTS review_environment (
     expires_at VARCHAR(30) NOT NULL
 ) ENGINE=InnoDB;
 INSERT IGNORE INTO review_environment VALUES
-('medbridge-review-20261026','FICTIONAL_COLLEGE_REVIEW_ONLY',1,'2026-11-22T18:30:00Z');
+('medbridge-portfolio-v1','SYNTHETIC_PORTFOLIO_ONLY',1,DATE_FORMAT(UTC_TIMESTAMP() + INTERVAL 7 DAY,'%Y-%m-%dT%H:%i:%sZ'));

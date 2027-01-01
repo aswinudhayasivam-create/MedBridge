@@ -17,11 +17,12 @@ import static org.mockito.Mockito.*;
 
 class ReviewModePolicyTest {
     static final Instant BEFORE=Instant.parse("2026-10-25T06:00:00Z");
+    static final Instant LIMIT=BEFORE.plus(Duration.ofDays(7));
     static String secret(){return UUID.randomUUID().toString()+UUID.randomUUID();}
     static MockEnvironment valid(){
         MockEnvironment env=new MockEnvironment();env.setActiveProfiles("review");
         Map.ofEntries(Map.entry("app.review.enabled","true"),Map.entry("app.review.purpose",ReviewModePolicy.PURPOSE),
-            Map.entry("app.review.transport","loopback-test"),Map.entry("app.review.expires-at",ReviewModePolicy.HARD_STOP.toString()),
+            Map.entry("app.review.transport","loopback-test"),Map.entry("app.review.expires-at",LIMIT.toString()),
             Map.entry("server.address","127.0.0.1"),Map.entry("app.frontend-url","http://127.0.0.1:5174"),
             Map.entry("spring.datasource.url",ReviewModePolicy.LOCAL_URL),Map.entry("spring.datasource.username","mb_review_test"),
             Map.entry("spring.datasource.driver-class-name","com.mysql.cj.jdbc.Driver"),Map.entry("spring.jpa.hibernate.ddl-auto","none"),
@@ -51,9 +52,9 @@ class ReviewModePolicyTest {
             assertThrows(IllegalStateException.class,policy(env)::requireConfiguration);
         }
     }
-    @Test void cutoffIsExactlyMidnightAfterNovember22InKolkata(){
-        assertEquals(Instant.parse("2026-11-22T18:30:00Z"),ReviewModePolicy.HARD_STOP);
-        for(Instant time:List.of(ReviewModePolicy.HARD_STOP,ReviewModePolicy.HARD_STOP.plusSeconds(1)))assertThrows(IllegalStateException.class,()->new ReviewModePolicy(valid(),Clock.fixed(time,ZoneOffset.UTC)).requireConfiguration());
+    @Test void accessEndsAtConfiguredInstant(){
+        assertEquals(Duration.ofDays(7),ReviewModePolicy.MAX_WINDOW);
+        for(Instant time:List.of(LIMIT,LIMIT.plusSeconds(1)))assertThrows(IllegalStateException.class,()->new ReviewModePolicy(valid(),Clock.fixed(time,ZoneOffset.UTC)).requireConfiguration());
     }
     @Test void hostedTransportRequiresHostnameVerifyingTlsAndExactOrigin(){
         var env=valid().withProperty("app.review.transport","hosted-tls").withProperty("server.address","0.0.0.0")
@@ -86,7 +87,7 @@ class ReviewModePolicyTest {
     }
     @Test void databaseProofRejectsProductionRecordsAndAdministrativeGrants(){
         JdbcTemplate db=mock(JdbcTemplate.class);when(db.queryForObject("SELECT DATABASE()",String.class)).thenReturn(ReviewModePolicy.DATABASE);
-        when(db.queryForList(anyString())).thenReturn(List.of(Map.of("purpose",ReviewModePolicy.PURPOSE,"schema_version",1,"expires_at",ReviewModePolicy.HARD_STOP.toString())));
+        when(db.queryForList(anyString())).thenReturn(List.of(Map.of("purpose",ReviewModePolicy.PURPOSE,"schema_version",1,"expires_at",LIMIT.toString())));
         when(db.queryForObject(contains("COUNT"),eq(Long.class))).thenReturn(1L);
         assertThrows(IllegalStateException.class,()->ReviewConfiguration.verifyDatabase(db,policy(valid())));
         when(db.queryForObject(contains("COUNT"),eq(Long.class))).thenReturn(0L);

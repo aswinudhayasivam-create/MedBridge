@@ -30,6 +30,10 @@ public class AuthService {
         registration.requireRegistration();
         demoIdentities.requireAllowed(request.email());
         if (request.role()==Role.ADMIN) throw new ApiException(HttpStatus.BAD_REQUEST,"Admin registration is disabled");
+        if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
+            throw new ApiException(HttpStatus.BAD_REQUEST,"Password must fit in 72 UTF-8 bytes.");
+        if ((request.latitude()==null)!=(request.longitude()==null))
+            throw new ApiException(HttpStatus.BAD_REQUEST,"Provide both test coordinates or leave both empty.");
         String email=request.email().trim().toLowerCase(Locale.ROOT);
         if (users.existsByEmailIgnoreCase(email)) throw new ApiException(HttpStatus.CONFLICT,"Email already registered");
         if (request.role()==Role.NGO) {
@@ -44,7 +48,9 @@ public class AuthService {
         user.setName(request.name().trim()); user.setEmail(email);
         user.setPasswordHash(passwords.encode(request.password()));
         user.setRole(request.role()); user.setVerified(false);
-        user.setLatitude(request.latitude()); user.setLongitude(request.longitude());
+        // Registration is restricted to loopback. Match fixtures without asking for real locations.
+        user.setLatitude(request.latitude()==null ? new java.math.BigDecimal("13.0000") : request.latitude());
+        user.setLongitude(request.longitude()==null ? new java.math.BigDecimal("80.2500") : request.longitude());
         if (request.role()==Role.NGO) {
             NgoProfile profile=new NgoProfile();
             profile.setOrgName(request.orgName().trim()); profile.setLicenseNo(request.licenseNo().trim());
@@ -59,7 +65,7 @@ public class AuthService {
         User user=users.findByEmailIgnoreCase(request.email().trim())
             .orElseThrow(()->new ApiException(HttpStatus.UNAUTHORIZED,"Invalid email or password"));
         demoIdentities.requireAllowed(user.getEmail());
-        if (!passwords.matches(request.password(),user.getPasswordHash()))
+        if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 || !passwords.matches(request.password(),user.getPasswordHash()))
             throw new ApiException(HttpStatus.UNAUTHORIZED,"Invalid email or password");
         return new AuthResponse(jwt.generate(user),"Bearer",jwt.expirySeconds(),UserResponse.from(user));
     }

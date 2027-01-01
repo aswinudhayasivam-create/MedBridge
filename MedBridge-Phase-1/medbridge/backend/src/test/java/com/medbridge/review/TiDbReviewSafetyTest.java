@@ -28,20 +28,20 @@ class TiDbReviewSafetyTest {
     @Test void tidbAndMysqlFormattingAcceptsOnlyCompleteDatabaseDml() {
         assertDoesNotThrow(()->ReviewConfiguration.requireRestrictedGrants(List.of(
             "GRANT USAGE ON *.* TO 'fixture123.mb_review_runtime'@'%'",
-            "GRANT Select,Insert,Update,Delete ON `medbridgereview20261026`.* TO 'fixture123.mb_review_runtime'@'%'")));
+            "GRANT Select,Insert,Update,Delete ON `medbridgeportfolio`.* TO 'fixture123.mb_review_runtime'@'%'")));
         assertDoesNotThrow(()->ReviewConfiguration.requireRestrictedGrants(List.of(
             "GRANT USAGE ON *.* TO `mb_review_fixture`@`%`",
-            "GRANT SELECT, INSERT, UPDATE, DELETE ON `medbridgereview20261026`.* TO `mb_review_fixture`@`%`")));
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON `medbridgeportfolio`.* TO `mb_review_fixture`@`%`")));
         assertDoesNotThrow(()->ReviewConfiguration.requireRestrictedGrants(List.of(
-            "GRANT SELECT, INSERT ON medbridgereview20261026.* TO 'fixture'@'%'",
-            "GRANT UPDATE, DELETE ON medbridgereview20261026.* TO 'fixture'@'%'")));
+            "GRANT SELECT, INSERT ON medbridgeportfolio.* TO 'fixture'@'%'",
+            "GRANT UPDATE, DELETE ON medbridgeportfolio.* TO 'fixture'@'%'")));
     }
     @ParameterizedTest @ValueSource(strings={
         "GRANT ALL PRIVILEGES ON *.* TO 'fixture'@'%'",
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON medbridgereview20261026.* TO 'fixture'@'%' WITH GRANT OPTION",
-        "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON medbridgereview20261026.* TO 'fixture'@'%'",
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON medbridgeportfolio.* TO 'fixture'@'%' WITH GRANT OPTION",
+        "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON medbridgeportfolio.* TO 'fixture'@'%'",
         "GRANT SELECT, INSERT, UPDATE, DELETE ON other.* TO 'fixture'@'%'",
-        "GRANT SELECT ON medbridgereview20261026.* TO 'fixture'@'%'",
+        "GRANT SELECT ON medbridgeportfolio.* TO 'fixture'@'%'",
         "GRANT SELECT, INSERT, UPDATE, DELETE ON *.* TO 'fixture'@'%'",
         "GRANT 'role_admin'@'%' TO 'fixture'@'%'"})
     void rolesGlobalDdlAndIncompletePermissionsFailClosed(String grant) {
@@ -51,9 +51,9 @@ class TiDbReviewSafetyTest {
     JdbcTemplate validDatabase() {
         JdbcTemplate db=mock(JdbcTemplate.class);
         when(db.queryForObject("SELECT DATABASE()",String.class)).thenReturn(ReviewModePolicy.DATABASE);
-        when(db.queryForList(anyString())).thenReturn(List.of(Map.of("purpose",ReviewModePolicy.PURPOSE,"schema_version",1,"expires_at",ReviewModePolicy.HARD_STOP.toString())));
+        when(db.queryForList(anyString())).thenReturn(List.of(Map.of("purpose",ReviewModePolicy.PURPOSE,"schema_version",1,"expires_at",ReviewModePolicyTest.LIMIT.toString())));
         when(db.queryForObject(contains("COUNT"),eq(Long.class))).thenReturn(0L);
-        when(db.query(eq("SHOW GRANTS"),org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<String>>any())).thenReturn(List.of("GRANT SELECT,INSERT,UPDATE,DELETE ON medbridgereview20261026.* TO 'fixture123.mb_review_runtime'@'%'"));
+        when(db.query(eq("SHOW GRANTS"),org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<String>>any())).thenReturn(List.of("GRANT SELECT,INSERT,UPDATE,DELETE ON medbridgeportfolio.* TO 'fixture123.mb_review_runtime'@'%'"));
         when(db.queryForObject("SELECT VERSION()",String.class)).thenReturn("8.0.11-TiDB-fixture");
         when(db.queryForObject("SELECT @@foreign_key_checks",Integer.class)).thenReturn(1);
         when(db.queryForObject("SELECT @@GLOBAL.tidb_enable_check_constraint",Integer.class)).thenReturn(1);
@@ -70,6 +70,7 @@ class TiDbReviewSafetyTest {
     }
     @Test void hostedDatabaseProofRequiresRealConstraintAndTransactionCapabilities() {
         ReviewModePolicy policy=mock(ReviewModePolicy.class);
+        when(policy.expiresAt()).thenReturn(ReviewModePolicyTest.LIMIT);
         when(policy.property("app.review.transport")).thenReturn("hosted-tls");
         assertDoesNotThrow(()->ReviewConfiguration.verifyDatabase(validDatabase(),policy));
         for(String sql:List.of("SELECT @@foreign_key_checks","SELECT @@GLOBAL.tidb_enable_check_constraint","SELECT @@GLOBAL.tidb_enable_foreign_key")) {
@@ -90,6 +91,7 @@ class TiDbReviewSafetyTest {
 
     @Test void disabledOrMissingNamedChecksCannotPassTiDbMetadataValidation() {
         ReviewModePolicy policy=mock(ReviewModePolicy.class);
+        when(policy.expiresAt()).thenReturn(ReviewModePolicyTest.LIMIT);
         when(policy.property("app.review.transport")).thenReturn("hosted-tls");
         for(String table:List.of("users","medicines")) {
             JdbcTemplate disabled=validDatabase();

@@ -51,6 +51,9 @@ class LocalAuthMySqlIT {
             assertEquals(201, registered.getStatusCode().value());
             JsonNode donorResponse = body(registered);
             assertNoPassword(donorResponse);
+            assertEquals(13.0, donorResponse.path("user").path("latitude").asDouble());
+            assertEquals(80.25, donorResponse.path("user").path("longitude").asDouble());
+            assertEquals(400, call(HttpMethod.POST,"/api/auth/register",Map.of("role","DONOR","name","Test","email","bytes@example.invalid","password","é".repeat(40)),null).getStatusCode().value());
             String donorToken = donorResponse.path("token").asText();
             assertFalse(donorToken.isBlank());
             String stored = database.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, donorEmail);

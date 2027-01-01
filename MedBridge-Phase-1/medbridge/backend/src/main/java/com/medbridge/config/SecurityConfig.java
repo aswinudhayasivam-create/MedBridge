@@ -79,8 +79,10 @@ public class SecurityConfig {
         CorsConfiguration cors = new CorsConfiguration();
         List<String> origins = Arrays.stream(frontendUrl.split(","))
             .map(String::trim).filter(value -> !value.isBlank()).toList();
+        if (origins.isEmpty() || origins.stream().anyMatch(value -> value.contains("*")))
+            throw new IllegalStateException("Configure explicit frontend origins");
         cors.setAllowedOrigins(origins);
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cors.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -23,8 +23,8 @@ public class ReviewConfiguration {
             verifyDatabase(db, policy);
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 provision(db,passwords,policy,"donor","Fictional Review Donor","DONOR",false,null);
-                provision(db,passwords,policy,"ngo","Fictional Review NGO","NGO",true,"Review GreenCross");
-                provision(db,passwords,policy,"pending","Fictional Pending NGO","NGO",false,"Review HopeCare");
+                provision(db,passwords,policy,"ngo","Fictional Review NGO","NGO",true,"Verified review NGO");
+                provision(db,passwords,policy,"pending","Fictional Pending NGO","NGO",false,"Pending review NGO");
                 provision(db,passwords,policy,"admin","Fictional Review Administrator","ADMIN",false,null);
             });
             policy.markDatabaseVerified();
@@ -32,10 +32,10 @@ public class ReviewConfiguration {
     }
     public static void verifyDatabase(JdbcTemplate db, ReviewModePolicy policy) {
         if (!ReviewModePolicy.DATABASE.equals(db.queryForObject("SELECT DATABASE()", String.class))) fail();
-        var markers=db.queryForList("SELECT purpose,schema_version,expires_at FROM review_environment WHERE environment_id='medbridge-review-20261026'");
+        var markers=db.queryForList("SELECT purpose,schema_version,expires_at FROM review_environment WHERE environment_id='medbridge-portfolio-v1'");
         if (markers.size()!=1) fail();
         var marker=markers.get(0);
-        if (!ReviewModePolicy.PURPOSE.equals(marker.get("purpose")) || ((Number)marker.get("schema_version")).intValue()!=1 || !ReviewModePolicy.HARD_STOP.equals(Instant.parse((String)marker.get("expires_at")))) fail();
+        if (!ReviewModePolicy.PURPOSE.equals(marker.get("purpose")) || ((Number)marker.get("schema_version")).intValue()!=1 || policy.expiresAt().isAfter(Instant.parse((String)marker.get("expires_at")))) fail();
         if (db.queryForObject("SELECT COUNT(*) FROM users WHERE LOWER(TRIM(email)) NOT LIKE '%@review.medbridge.invalid'", Long.class)!=0) fail();
         requireRestrictedGrants(db.query("SHOW GRANTS", (rs,row)->rs.getString(1)));
         if ("hosted-tls".equals(policy.property("app.review.transport"))) {
@@ -78,7 +78,14 @@ public class ReviewConfiguration {
     private static void fail() { throw new IllegalStateException("Review database isolation proof failed."); }
     private void provision(JdbcTemplate db, PasswordEncoder encoder, ReviewModePolicy policy, String key, String name, String role, boolean verified, String org) {
         String email=key+"@review.medbridge.invalid";
-        if(db.queryForObject("SELECT COUNT(*) FROM users WHERE email=?",Long.class,email)>0) return;
+        var existing = db.queryForList("SELECT role,password_hash FROM users WHERE email=?",email);
+        if (!existing.isEmpty()) {
+            if (!role.equals(existing.get(0).get("role"))) fail();
+            String configured = policy.property("app.review."+key+"-password");
+            if (!encoder.matches(configured,(String)existing.get(0).get("password_hash")))
+                db.update("UPDATE users SET password_hash=? WHERE email=?",encoder.encode(configured),email);
+            return;
+        }
         db.update("INSERT INTO users(name,email,password_hash,role,verified,latitude,longitude) VALUES(?,?,?,?,?,13.0000,80.2500)", name,email,encoder.encode(policy.property("app.review."+key+"-password")),role,verified);
         Long id=db.queryForObject("SELECT user_id FROM users WHERE email=?",Long.class,email);
         if(org!=null) {

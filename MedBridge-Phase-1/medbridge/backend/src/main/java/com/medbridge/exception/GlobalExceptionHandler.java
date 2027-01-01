@@ -23,6 +23,13 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<?> invalidJson() { return ResponseEntity.badRequest().body(error("Invalid request body")); }
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<?> tooLarge() { return ResponseEntity.status(413).body(error("Choose a PNG or JPEG under 1 MB.")); }
+    @ExceptionHandler({org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+                       org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    ResponseEntity<?> invalidParameter() { return ResponseEntity.badRequest().body(error("Check the file and request parameters.")); }
+    @ExceptionHandler(org.springframework.dao.TransientDataAccessException.class)
+    ResponseEntity<?> retry() { return ResponseEntity.status(503).body(error("Database busy. Refresh before trying again.")); }
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<?> conflict() { return ResponseEntity.status(409).body(error("A record with these details already exists")); }
 }
