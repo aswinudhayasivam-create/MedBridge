@@ -135,7 +135,7 @@ public class DemoService {
   }
 
   private static final String MEDICINE_COLUMNS =
-      "m.medicine_id,m.name,m.batch_no,m.expiry_date,m.quantity,m.category,m.status,m.created_at,m.donor_id,u.name"
+      "m.medicine_id,m.name,m.batch_no,DATE_FORMAT(m.expiry_date,'%Y-%m-%d') AS expiry_date,m.quantity,m.category,m.status,m.created_at,m.donor_id,u.name"
           + " AS donor_name,d.unit,d.medicine_form,d.reserved,d.storage_note,d.sealed,d.declared,d.photo_confirmed,d.photo_id,d.review_note,d.reviewed_at"
           + " FROM medicines m JOIN demo_medicine_details d ON d.medicine_id=m.medicine_id JOIN"
           + " users u ON u.user_id=m.donor_id ";

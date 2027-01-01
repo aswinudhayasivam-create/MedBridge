@@ -58,6 +58,7 @@ class DemoMySqlIT {
             assertEquals(403,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/review",Map.of("approve",true,"note","Not an admin"),donor).getStatusCode().value());
             assertEquals(200,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/review",Map.of("approve",true,"note","Synthetic IT review only"),admin).getStatusCode().value());
             var browsing=call(HttpMethod.GET,"/api/demo/browse",null,ngo);assertEquals(200,browsing.getStatusCode().value(),browsing.getBody());String browse=browsing.getBody();assertTrue(browse.contains("\"medicine_id\":"+id),browse);assertFalse(browse.contains("latitude"));assertFalse(browse.contains("longitude"));
+            assertTrue(browse.contains("\"expiry_date\":\"" + LocalDate.now(ZoneId.of("Asia/Kolkata")).plusMonths(8) + "\""));
             assertEquals(400,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/requests",Map.of("quantity",5,"note","Too many"),ngo).getStatusCode().value());
             long request=request(id,ngo);
             assertEquals(409,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/requests",Map.of("quantity",1,"note","Duplicate"),ngo).getStatusCode().value());
