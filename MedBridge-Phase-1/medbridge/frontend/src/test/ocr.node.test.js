@@ -49,3 +49,21 @@ test('dynamically dated sample follows the local calendar and remains at least t
     assert.deepEqual(parsed, sample);
   }
 });
+
+test('uses the expiry marker rather than the manufacturing date on the same line', () => {
+  assert.equal(extractCandidates('Fictional tablets 500 mg\nBatch B2041 MFG 09/2025 EXP 08/2027').expiry, '2027-08-01');
+  assert.equal(extractCandidates('MFG 09/2025 EXP 05/08/2027').expiry, '2027-08-05');
+  assert.equal(extractCandidates('EXP\n11/2029').expiry, '2029-11-01');
+  assert.equal(extractCandidates('Use before 2027-08').expiry, '2027-08-01');
+  assert.equal(extractCandidates('Exp. Date 08-2027').expiry, '2027-08-01');
+  assert.equal(extractCandidates('EXP 29/02/2028').expiry, '2028-02-29');
+  assert.equal(extractCandidates('EXP 31/02/2027').expiry, '');
+  assert.equal(extractCandidates('EXP MFG 09/2025').expiry, '');
+  assert.equal(extractCandidates('MFG 09/2025').expiry, '');
+});
+
+test('reads batch values across line breaks without harvesting dates', () => {
+  assert.equal(extractCandidates('Batch No\nC7719\nEXP 08/2027').batch, 'C7719');
+  assert.equal(extractCandidates('Lot A-1234').batch, 'A-1234');
+  assert.equal(extractCandidates('Batch: MFG 09/2025 EXP 08/2027').batch, '');
+});
