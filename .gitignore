@@ -16,3 +16,7 @@
 *.key
 *.p12
 *.jks
+
+**/.env.*
+!**/.env.example
+**/.attach_pid*

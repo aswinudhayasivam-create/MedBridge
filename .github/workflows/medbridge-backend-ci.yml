@@ -6,7 +6,7 @@ on:
       - 'MedBridge-Phase-1/medbridge/backend/**'
       - '.github/workflows/medbridge-backend-ci.yml'
   pull_request:
-    branches: ['main']
+    branches: ['main', 'feature/tidb-hosted-review']
     paths:
       - 'MedBridge-Phase-1/medbridge/backend/**'
       - '.github/workflows/medbridge-backend-ci.yml'

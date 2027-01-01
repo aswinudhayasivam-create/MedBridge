@@ -1,4 +1,4 @@
-name: MedBridge Phase 3 frontend checks
+name: MedBridge frontend checks
 on:
   push:
     branches: ['main', 'feature/phase-3-*', 'feature/phase-4-*', 'feature/phase-5-*', 'feature/tidb-hosted-review']

@@ -34,7 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     var auth=new UsernamePasswordAuthenticationToken(user.getEmail(), null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 });
-            } catch (io.jsonwebtoken.JwtException | IllegalArgumentException ignored) {
+            } catch (org.springframework.security.oauth2.jwt.JwtException | IllegalArgumentException ignored) {
                 // Invalid, expired or tampered tokens are treated as unauthenticated.
             }
         }

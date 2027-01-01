@@ -1,6 +1,6 @@
 package com.medbridge.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.medbridge.config.RegistrationPolicy;
 import com.medbridge.config.DemoIdentityPolicy;
 import com.medbridge.review.ReviewModePolicy;
@@ -13,13 +13,13 @@ import com.medbridge.model.Role;
 import com.medbridge.model.User;
 import com.medbridge.repository.UserRepository;
 import com.medbridge.service.AuthService;
-import io.jsonwebtoken.JwtException;
+import org.springframework.security.oauth2.jwt.JwtException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;

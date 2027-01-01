@@ -1,7 +1,7 @@
 package com.medbridge.security;
 
 import com.medbridge.model.User;
-import io.jsonwebtoken.JwtException;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

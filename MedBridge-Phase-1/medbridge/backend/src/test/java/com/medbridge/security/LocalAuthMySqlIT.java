@@ -1,9 +1,7 @@
 package com.medbridge.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
@@ -13,7 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
@@ -24,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Opt-in real MySQL test. No substitute database and no committed account credentials. */
+@org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("local-auth")
 class LocalAuthMySqlIT {
@@ -99,8 +98,7 @@ class LocalAuthMySqlIT {
             assertEquals(401, call(HttpMethod.POST, "/api/auth/login", Map.of("email", donorEmail, "password", UUID.randomUUID().toString()), null).getStatusCode().value());
             assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, null).getStatusCode().value());
             assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, UUID.randomUUID().toString()).getStatusCode().value());
-            String expired = Jwts.builder().subject(donorEmail).expiration(Date.from(Instant.now().minusSeconds(60)))
-                .signWith(Keys.hmacShaKeyFor(environment.getRequiredProperty("app.jwt.secret").getBytes(StandardCharsets.UTF_8))).compact();
+            String expired = JwtExpiryValidationTest.signed(environment.getRequiredProperty("app.jwt.secret"),donorEmail,Instant.now().minusSeconds(60));
             assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, expired).getStatusCode().value());
 
             long before = database.queryForObject("SELECT COUNT(*) FROM users", Long.class);
