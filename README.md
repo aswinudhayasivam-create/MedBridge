@@ -4,13 +4,30 @@ MedBridge is a portfolio application that simulates how donors offer unused medi
 
 ![MedBridge home page in the local app](docs/screens/home.jpg)
 
+## Live demo
+
+**[Open MedBridge](https://med-bridge-ruddy.vercel.app/)** · [Log in](https://med-bridge-ruddy.vercel.app/login) · [Backend readiness](https://medbridge-backend-protected.onrender.com/api/public-demo/ready)
+
+No invitation or reviewer key is needed. The live environment is an isolated public simulation; these shared, intentionally public accounts contain fictional data only.
+
+| Role | Demo email | Demo password |
+| --- | --- | --- |
+| Donor | `meera@medbridge.test` | `DemoDonor2026!` |
+| Admin | `admin@medbridge.test` | `DemoAdmin2026!` |
+| Verified NGO | `divya@medbridge.test` | `DemoNgo2026!` |
+| Pending NGO | `pending@medbridge.test` | `DemoPending2026!` |
+
+You can also register a fictional donor using an email ending in `@demo.medbridge.invalid`; the registration form can generate an identity for you. Do not use your own email, real medicine labels, or personal or medical details.
+
+The frontend runs on [Vercel Hobby](https://vercel.com/docs/plans/hobby), the API on [Render Free](https://render.com/docs/free), and the database on [TiDB Cloud Starter](https://docs.pingcap.com/tidbcloud/serverless-limitations/). No paid plans are required. Render sleeps after 15 minutes of inactivity, so the first request may take roughly a minute or two; retry after it wakes. Free quotas and the demo's durable write limits can pause functionality. The demo uses a dedicated database and exact-origin CORS.
+
 ## The problem
 
 An offer alone tells an NGO little about the pack, whether it is still available or who agreed to collect it. MedBridge keeps the label, review decision, requested quantity and collection record together. No physical medicine is exchanged through the app.
 
 ## What you can do
 
-- **Donors** register locally, upload a sample label, confirm the details, declare the condition and track review. Browser OCR can suggest a name, batch and expiry. Manual entry works without it.
+- **Donors** register in the public demo or locally, upload a sample label, confirm the details, declare the condition and track review. Browser OCR can suggest a name, batch and expiry. Manual entry works without it.
 - **Administrators** review listings and NGO applications, revoke verification, monitor requests and inspect recent activity.
 - **Verified NGOs** search approved listings by name and filter by category, distance or remaining shelf life. Each NGO can make one request per listing.
 - **Both parties** see status changes and notifications. Acceptance reserves stock. The donor schedules collection and reveals a four-digit code. Only the requesting NGO can confirm receipt.
@@ -21,18 +38,18 @@ An offer alone tells an NGO little about the pack, whether it is still available
 
 ## Stack
 
-Java 17, Spring Boot 4.2.1, Spring Security, Nimbus JOSE, BCrypt, JPA and JDBC. React 18, React Router, Vite, Tailwind CSS, Lucide, locally bundled Fraunces and DM Sans, and optional Tesseract.js. MySQL 8.4 runs locally. A separate, disabled-by-default profile targets TiDB Cloud Starter over verified TLS.
+Java 17, Spring Boot 4.2.1, Spring Security, Nimbus JOSE, BCrypt, JPA and JDBC. React 18, React Router, Vite, Tailwind CSS, Lucide, locally bundled Fraunces and DM Sans, and optional Tesseract.js. MySQL 8.4 runs locally. The opt-in public-demo profile uses an isolated TiDB Cloud Starter database over verified TLS; local and legacy review profiles remain separate.
 
 ## Run the complete app locally
 
-Use this branch for the full app. The default branch has an earlier implementation. You need a JDK 17, Maven 3.9+, Node 24 with npm, Git, OpenSSL and a local Docker engine. No hosted account, external database or paid service is needed. The commands use Bash. Keep the database and API bound to loopback.
+The default branch, `main`, contains the complete app. You need a JDK 17, Maven 3.9+, Node 24 with npm, Git, OpenSSL and a local Docker engine. No hosted account, external database or paid service is needed. The commands use Bash. Keep the database and API bound to loopback.
 
 ### 1. Start MySQL and the API
 
 Run the following in one terminal. It creates a local database container and generates private credentials in the shell. Use a fresh container name for a separate database. Keep the same shell for API restarts.
 
 ```bash
-git clone --branch audit-fixes https://github.com/aswinudhayasivam-create/MedBridge.git
+git clone --branch main https://github.com/aswinudhayasivam-create/MedBridge.git
 cd MedBridge
 export PHASE4_DB_USERNAME=mb_local
 export PHASE4_DB_PASSWORD="$(openssl rand -hex 32)"
@@ -100,6 +117,6 @@ From the frontend directory, run `npm test`, `npm run test:safety`, `npm audit` 
 - Cancel a pending or accepted request from its card. Unscheduled accepted reservations lapse after seven days; scheduled ones release stock 24 hours after code expiry. Expired medicines and revoked NGO reservations are released by periodic housekeeping while the backend runs. Collected inventory stays consumed. A retry using the same uploaded label and unchanged donation returns the original record; a different listing requires a new upload. Unused label uploads become eligible for cleanup after 24 hours.
 - Dashboard totals are computed separately from recent records. Donation, request and account lists load 50 records at a time. The browse list remains a geographic demo search; real-time updates and full large-scale profiling are not implemented.
 - Existing local-auth databases automatically create the new authentication tables when starting the upgraded backend. For other manually initialized isolated databases, apply [auth-session-migration.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/auth-session-migration.sql) as the schema owner before starting. Previous bearer tokens cannot survive the upgrade; sign in again. Existing demo tables can also add the two lookup indexes with [demo-photo-index-migration.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/demo-photo-index-migration.sql); fresh tables include them.
-- The previous hosted review is closed. A hosted frontend preview is not proof of working authentication or database connectivity. No full hosted demo has been verified. Local behavior was exercised with MySQL. TiDB deployment, restart and concurrency behavior remain unverified.
+- The previous private hosted review is closed. The current public demo is intentionally synthetic and separate from it; the complete donation-to-collection journey was exercised against the live Vercel, Render and TiDB services at 390 px. That does not establish real-world clinical suitability, concurrent-load performance or availability guarantees. Public demo limits are 25 registrations and 30 photo uploads daily, with lifetime caps of 250 registrations and 200 uploads; other protected writes have a 250/day and 10,000 lifetime attempt budget. When a cap is reached, the operator must review and restore capacity. Do not deploy this profile for real users or medicines.
 
-[API reference](API-DOCUMENTATION.md) · [Audit and roadmap](docs/AUDIT.md) · [Changes](CHANGELOG.md) · [Isolated TiDB setup](docs/TIDB-REVIEW-MIGRATION.md) · [Contact via GitHub](https://github.com/aswinudhayasivam-create/MedBridge/issues)
+[API reference](API-DOCUMENTATION.md) · [Audit and roadmap](docs/AUDIT.md) · [Changes](CHANGELOG.md) · [Legacy isolated TiDB review setup](docs/TIDB-REVIEW-MIGRATION.md) · [Contact via GitHub](https://github.com/aswinudhayasivam-create/MedBridge/issues)
