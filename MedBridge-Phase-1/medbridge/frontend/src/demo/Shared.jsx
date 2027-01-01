@@ -9,6 +9,7 @@ export const status = (value) =>
     PENDING: 'Donor review',
     DECLINED: 'Declined',
     COLLECTED: 'Collected',
+    CANCELLED: 'Cancelled',
     REJECTED: 'Rejected',
   })[value] || value;
 export const date = (value) =>

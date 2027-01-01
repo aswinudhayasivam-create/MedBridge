@@ -100,6 +100,8 @@ export function RequestCard({ record: r, role, run }) {
   const [code, setCode] = useState('');
   const [revealed, setRevealed] = useState('');
   const [immediate, setImmediate] = useState(true);
+  const [cancelNote,setCancelNote] = useState('');
+  const [cancelling,setCancelling] = useState(false);
   const donor = role === 'DONOR';
   return (
     <article className="demo-card">
@@ -159,12 +161,28 @@ export function RequestCard({ record: r, role, run }) {
           </div>
         </>
       )}
+      {['PENDING','APPROVED'].includes(r.status) && (
+        <div className="demo-actions">
+          {cancelling ? (
+            <form onSubmit={async e => {
+              e.preventDefault();
+              const result = await run(`/requests/${r.request_id}/cancel`, {method:'POST',body:{note:cancelNote}});
+              if (result !== undefined) {setCancelling(false);setRevealed('');}
+            }}>
+              <Field label="Cancellation reason"><input required maxLength={300} value={cancelNote} onChange={e=>setCancelNote(e.target.value)} /></Field>
+              <button type="button" onClick={()=>setCancelling(false)}>Keep request</button>
+              <button type="submit" disabled={!cancelNote.trim()}>Confirm cancellation</button>
+            </form>
+          ) : <button type="button" onClick={()=>setCancelling(true)}>Cancel request</button>}
+        </div>
+      )}
       {r.status === 'APPROVED' && (
         <>
           <div className="demo-mint">
             <strong>{r.scheduled_for ? 'Collection scheduled' : 'Ready to schedule'}</strong>
             <p>{date(r.scheduled_for)}</p>
             <p>{r.collection_note || 'No collection instructions.'}</p>
+            <small>Unscheduled reservations lapse after 7 days. Scheduled ones lapse 24 hours after the handoff code expires.</small>
           </div>
           {donor ? (
             <>

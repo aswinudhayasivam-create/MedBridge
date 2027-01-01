@@ -40,6 +40,8 @@ public class DemoController {
   public record Schedule(
       LocalDateTime when, Boolean immediate, @NotBlank @Size(max = 200) String note) {}
 
+  public record CancelInput(@NotBlank @Size(max = 300) String note) {}
+
   public record Code(@NotNull @Pattern(regexp = "[0-9]{4}") String code) {}
 
   @GetMapping("/summary")
@@ -48,8 +50,8 @@ public class DemoController {
   }
 
   @GetMapping("/medicines")
-  public List<Map<String, Object>> medicines(Authentication a) {
-    return demo.medicines(a.getName());
+  public List<Map<String, Object>> medicines(Authentication a, @RequestParam(defaultValue="9223372036854775807") long before, @RequestParam(defaultValue="50") int limit) {
+    return demo.medicines(a.getName(),before,limit);
   }
 
   @PostMapping("/medicines")
@@ -92,8 +94,13 @@ public class DemoController {
   }
 
   @GetMapping("/requests")
-  public List<Map<String, Object>> requests(Authentication a) {
-    return demo.requests(a.getName());
+  public List<Map<String, Object>> requests(Authentication a, @RequestParam(defaultValue="9223372036854775807") long before, @RequestParam(defaultValue="50") int limit, @RequestParam(defaultValue="false") boolean collection) {
+    return demo.requests(a.getName(),before,limit,collection);
+  }
+
+  @GetMapping("/accounts")
+  public List<Map<String,Object>> accounts(Authentication a, @RequestParam(defaultValue="9223372036854775807") long before, @RequestParam(defaultValue="50") int limit) {
+    return demo.accounts(a.getName(),before,limit);
   }
 
   @PostMapping("/medicines/{id}/requests")
@@ -107,6 +114,11 @@ public class DemoController {
   public void decision(
       Authentication a, @PathVariable long id, @Valid @RequestBody Decision input) {
     demo.decideRequest(a.getName(), id, input);
+  }
+
+  @PostMapping("/requests/{id}/cancel")
+  public void cancel(Authentication a, @PathVariable long id, @Valid @RequestBody CancelInput input) {
+    demo.cancelRequest(a.getName(), id, input);
   }
 
   @PostMapping("/requests/{id}/schedule")

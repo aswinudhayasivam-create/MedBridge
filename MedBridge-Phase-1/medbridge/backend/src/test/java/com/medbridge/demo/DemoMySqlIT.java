@@ -90,7 +90,7 @@ class DemoMySqlIT {
             assertTrue(call(HttpMethod.GET,"/api/demo/notifications",null,donor).getBody().contains("Simulated collection completed"));
 
             // Two real concurrent acceptances reserve against the same locked listing.
-            long second=submit(photo);call(HttpMethod.POST,"/api/demo/medicines/"+second+"/review",Map.of("approve",true,"note","Concurrency fixture"),admin);
+            long second=submit(photo());call(HttpMethod.POST,"/api/demo/medicines/"+second+"/review",Map.of("approve",true,"note","Concurrency fixture"),admin);
             call(HttpMethod.POST,"/api/demo/ngos/"+pendingId+"/review",Map.of("approve",true,"note","Temporary fictional integration verification"),admin);
             long a=request(second,ngo),b=request(second,pending);
             var pool=Executors.newFixedThreadPool(2);
@@ -102,6 +102,79 @@ class DemoMySqlIT {
         }finally{
             db.update("UPDATE users SET verified=false WHERE user_id=?",pendingId);db.update("UPDATE demo_ngo_applications SET status='PENDING' WHERE ngo_id=?",pendingId);
             for(long id:medicineIds){db.update("DELETE FROM demo_events WHERE medicine_id=?",id);db.update("DELETE FROM requests WHERE medicine_id=?",id);db.update("DELETE FROM medicines WHERE medicine_id=?",id);}
+        }
+    }
+    @Autowired DemoService demo;
+    @Test void replayCancellationLapseAndOrphanRetention() throws Exception {
+        donor=login("meera@medbridge.test","DemoDonor2026!");
+        ngo=login("divya@medbridge.test","DemoNgo2026!");
+        admin=login("admin@medbridge.test","DemoAdmin2026!");
+        pending=login("pending@medbridge.test","DemoPending2026!");
+        long label=photo(), orphan=photo(), fresh=photo(), secondLabel=photo(), raceLabel=photo();
+        var payload=medicine(label,LocalDate.now(ZoneId.of("Asia/Kolkata")).plusMonths(8));
+        try {
+            var pool=Executors.newFixedThreadPool(2);
+            long id;
+            try {
+                var first=pool.submit(()->call(HttpMethod.POST,"/api/demo/medicines",payload,donor));
+                var second=pool.submit(()->call(HttpMethod.POST,"/api/demo/medicines",payload,donor));
+                var a=first.get(); var b=second.get();
+                assertEquals(201,a.getStatusCode().value(),a.getBody()); assertEquals(201,b.getStatusCode().value(),b.getBody());
+                id=data(a).path("medicineId").asLong();
+                medicineIds.add(id);
+                assertEquals(id,data(b).path("medicineId").asLong());
+                assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM demo_medicine_details WHERE photo_id=?",Integer.class,label));
+            } finally { pool.shutdownNow(); }
+            var changed=new HashMap<>(payload); changed.put("quantity",2);
+            assertEquals(409,call(HttpMethod.POST,"/api/demo/medicines",changed,donor).getStatusCode().value());
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/medicines/"+id+"/review",Map.of("approve",true,"note","Synthetic audit test"),admin).getStatusCode().value());
+            long r=request(id,ngo);
+            String cancel="/api/demo/requests/"+r+"/cancel";
+            var reason=Map.of("note","No simulated collection");
+            assertEquals(403,call(HttpMethod.POST,cancel,reason,pending).getStatusCode().value());
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+r+"/decision",Map.of("approve",true,"note","Accepted synthetic test"),donor).getStatusCode().value());
+            assertEquals(3,db.queryForObject("SELECT reserved FROM demo_medicine_details WHERE medicine_id=?",Integer.class,id));
+            assertEquals(200,call(HttpMethod.POST,cancel,reason,ngo).getStatusCode().value());
+            assertEquals(200,call(HttpMethod.POST,cancel,reason,ngo).getStatusCode().value());
+            assertEquals(0,db.queryForObject("SELECT reserved FROM demo_medicine_details WHERE medicine_id=?",Integer.class,id));
+            assertFalse(demo.releaseLapsedRequest(r));
+            assertEquals("CANCELLED",db.queryForObject("SELECT status FROM requests WHERE request_id=?",String.class,r));
+            long other=submit(secondLabel);
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/medicines/"+other+"/review",Map.of("approve",true,"note","Synthetic lapse test"),admin).getStatusCode().value());
+            long waiting=request(other,ngo);
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+waiting+"/decision",Map.of("approve",true,"note","Accepted synthetic test"),donor).getStatusCode().value());
+            db.update("UPDATE requests SET approved_at=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 8 DAY) WHERE request_id=?",waiting);
+            demo.releaseLapsedRequest(waiting);
+            assertEquals("CANCELLED",db.queryForObject("SELECT status FROM requests WHERE request_id=?",String.class,waiting));
+            assertFalse(demo.releaseLapsedRequest(waiting));
+            assertEquals(0,db.queryForObject("SELECT reserved FROM demo_medicine_details WHERE medicine_id=?",Integer.class,other));
+            db.update("UPDATE demo_photos SET created_at=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 2 DAY) WHERE photo_id IN (?,?)",label,orphan);
+            assertTrue(demo.prunePhoto(orphan));assertFalse(demo.prunePhoto(label));assertFalse(demo.prunePhoto(fresh));
+            var page=data(call(HttpMethod.GET,"/api/demo/medicines?limit=1",null,donor));
+            assertEquals(1,page.size());
+            var next=data(call(HttpMethod.GET,"/api/demo/medicines?limit=1&before="+page.get(0).path("medicine_id").asLong(),null,donor));
+            assertEquals(1,next.size());assertNotEquals(page.get(0).path("medicine_id"),next.get(0).path("medicine_id"));
+            assertEquals(400,call(HttpMethod.GET,"/api/demo/medicines?limit=101",null,donor).getStatusCode().value());
+            assertEquals(403,call(HttpMethod.GET,"/api/demo/accounts",null,donor).getStatusCode().value());
+            long raceMedicine=submit(raceLabel);
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/medicines/"+raceMedicine+"/review",Map.of("approve",true,"note","Race fixture"),admin).getStatusCode().value());
+            long race=request(raceMedicine,ngo);
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+race+"/decision",Map.of("approve",true,"note","Race fixture"),donor).getStatusCode().value());
+            assertEquals(200,call(HttpMethod.POST,"/api/demo/requests/"+race+"/schedule",Map.of("immediate",true,"note","Race fixture"),donor).getStatusCode().value());
+            String code=data(call(HttpMethod.GET,"/api/demo/requests/"+race+"/code",null,donor)).path("code").asText();
+            var racePool=Executors.newFixedThreadPool(2);
+            try {
+                var cancelResult=racePool.submit(()->call(HttpMethod.POST,"/api/demo/requests/"+race+"/cancel",reason,donor));
+                var collectResult=racePool.submit(()->call(HttpMethod.POST,"/api/demo/requests/"+race+"/collect",Map.of("code",code),ngo));
+                assertEquals(Set.of(200,400),Set.of(cancelResult.get().getStatusCode().value(),collectResult.get().getStatusCode().value()));
+                String status=db.queryForObject("SELECT status FROM requests WHERE request_id=?",String.class,race);
+                assertTrue(Set.of("CANCELLED","COLLECTED").contains(status));
+                assertEquals(status.equals("COLLECTED")?3:0,db.queryForObject("SELECT reserved FROM demo_medicine_details WHERE medicine_id=?",Integer.class,raceMedicine));
+            } finally {racePool.shutdownNow();}
+
+        } finally {
+            for(long id:medicineIds){db.update("DELETE FROM demo_events WHERE medicine_id=?",id);db.update("DELETE FROM requests WHERE medicine_id=?",id);db.update("DELETE FROM medicines WHERE medicine_id=?",id);}
+            db.update("DELETE FROM demo_photos WHERE photo_id IN (?,?,?,?,?)",label,orphan,fresh,secondLabel,raceLabel);
         }
     }
     @Test void haversineRadiusIsGeographicAndStable(){assertEquals(0,DemoService.distance(13,80,13,80),0.0001);assertTrue(DemoService.distance(13,80,13.2,80)>10);}

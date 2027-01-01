@@ -12,6 +12,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Configuration(proxyBeanMethods=false)
+@org.springframework.scheduling.annotation.EnableScheduling
 public class DemoConfiguration {
     @Bean static BeanFactoryPostProcessor demoEnvironmentGuard(Environment environment) {
         return factory -> {

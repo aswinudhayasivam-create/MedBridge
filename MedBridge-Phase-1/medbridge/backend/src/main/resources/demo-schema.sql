@@ -4,11 +4,13 @@ CREATE TABLE IF NOT EXISTS demo_medicine_details (
  storage_note VARCHAR(300) NOT NULL, sealed BOOLEAN NOT NULL, declared BOOLEAN NOT NULL,
  photo_confirmed BOOLEAN NOT NULL, photo_id BIGINT NULL, reserved INT NOT NULL DEFAULT 0,
  review_note VARCHAR(300) NULL, reviewed_at TIMESTAMP NULL,
+ KEY idx_demo_details_photo (photo_id),
  FOREIGN KEY (medicine_id) REFERENCES medicines(medicine_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS demo_photos (
  photo_id BIGINT PRIMARY KEY AUTO_INCREMENT, donor_id BIGINT NOT NULL, image_bytes MEDIUMBLOB NOT NULL,
  mime VARCHAR(30) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY idx_demo_photos_created (created_at, photo_id),
  FOREIGN KEY (donor_id) REFERENCES users(user_id)
 ) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS demo_request_details (

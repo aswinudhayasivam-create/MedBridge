@@ -103,27 +103,22 @@ public class DemoService {
             Long.class,
             id));
     if (role.equals("DONOR")) {
-      result.put("medicines", medicines(email));
-      result.put("requests", requests(email));
+      result.put("medicines", medicines(email, Long.MAX_VALUE, 20));
+      result.put("requests", requests(email, Long.MAX_VALUE, 20, false));
     } else if (role.equals("NGO")) {
-      result.put("requests", requests(email));
+      result.put("requests", requests(email, Long.MAX_VALUE, 20, false));
       result.put(
           "eligible",
-          Boolean.TRUE.equals(actor.get("verified")) ? browse(email, 10, 0, "").size() : 0);
+          Boolean.TRUE.equals(actor.get("verified")) ? nearbyCount(actor) : 0);
       result.put(
           "application",
           db.queryForList(
               "SELECT status,applied_at,reviewed_at FROM demo_ngo_applications WHERE ngo_id=?",
               id));
     } else {
-      result.put("medicines", medicines(email));
-      result.put("requests", requests(email));
-      result.put(
-          "accounts",
-          db.queryForList(
-              "SELECT u.user_id,u.name,u.email,u.role,u.verified,n.org_name,n.license_no,a.status"
-                  + " AS application_status FROM users u LEFT JOIN ngo_profiles n ON"
-                  + " n.ngo_id=u.user_id LEFT JOIN demo_ngo_applications a ON a.ngo_id=u.user_id"));
+      result.put("medicines", medicines(email, Long.MAX_VALUE, 20));
+      result.put("requests", requests(email, Long.MAX_VALUE, 20, false));
+      result.put("accounts", accounts(email, Long.MAX_VALUE, 20));
       result.put(
           "audit",
           db.queryForList(
@@ -131,6 +126,21 @@ public class DemoService {
                   + " demo_events e JOIN users u ON u.user_id=e.actor_id ORDER BY e.event_id DESC"
                   + " LIMIT 100"));
     }
+    String medicineWhere = role.equals("ADMIN") ? "" : " WHERE donor_id=?";
+    String requestWhere = role.equals("ADMIN") ? "" : role.equals("DONOR") ? " WHERE m.donor_id=?" : " WHERE r.receiver_id=?";
+    Object[] args = role.equals("ADMIN") ? new Object[0] : new Object[]{id};
+    var counts = new LinkedHashMap<String, Object>();
+    if (!role.equals("NGO")) {
+      var m = db.queryForMap("SELECT COUNT(*) total, COALESCE(SUM(status='LISTED'),0) listed,"
+          + " COALESCE(SUM(status='APPROVED'),0) approved FROM medicines JOIN demo_medicine_details USING(medicine_id)" + medicineWhere, args);
+      counts.put("medicines",m.get("total")); counts.put("listed",m.get("listed")); counts.put("approved",m.get("approved"));
+    }
+    var r = db.queryForMap("SELECT COUNT(*) total, COALESCE(SUM(r.status IN ('PENDING','APPROVED')),0) active,"
+        + " COALESCE(SUM(r.status='COLLECTED'),0) collected FROM requests r JOIN medicines m ON m.medicine_id=r.medicine_id JOIN demo_request_details d ON d.request_id=r.request_id"
+        + requestWhere, args);
+    counts.put("requests",r.get("total")); counts.put("active",r.get("active")); counts.put("collected",r.get("collected"));
+    if (role.equals("ADMIN")) counts.put("accounts",db.queryForObject("SELECT COUNT(*) FROM users", Long.class));
+    result.put("counts",counts);
     return result;
   }
 
@@ -141,11 +151,25 @@ public class DemoService {
           + " users u ON u.user_id=m.donor_id ";
   private static final String MEDICINES = "SELECT " + MEDICINE_COLUMNS;
 
-  public List<Map<String, Object>> medicines(String email) {
+  private void validatePage(long before, int limit) {
+    if (before < 1 || limit < 1 || limit > 100) throw bad("Invalid page cursor or size.");
+  }
+
+  public List<Map<String, Object>> medicines(String email, long before, int limit) {
     var u = safety.actor(email, "DONOR", "ADMIN");
+    validatePage(before,limit);
     return "ADMIN".equals(u.get("role"))
-        ? db.queryForList(MEDICINES + "ORDER BY m.medicine_id DESC")
-        : db.queryForList(MEDICINES + "WHERE m.donor_id=? ORDER BY m.medicine_id DESC", uid(u));
+        ? db.queryForList(MEDICINES + "WHERE m.medicine_id<? ORDER BY m.medicine_id DESC LIMIT ?", before,limit)
+        : db.queryForList(MEDICINES + "WHERE m.donor_id=? AND m.medicine_id<? ORDER BY m.medicine_id DESC LIMIT ?", uid(u),before,limit);
+  }
+
+  public List<Map<String,Object>> accounts(String email, long before, int limit) {
+    safety.actor(email,"ADMIN");
+    validatePage(before,limit);
+    return db.queryForList("SELECT u.user_id,u.name,u.email,u.role,u.verified,n.org_name,n.license_no,a.status"
+        + " AS application_status FROM users u LEFT JOIN ngo_profiles n ON n.ngo_id=u.user_id"
+        + " LEFT JOIN demo_ngo_applications a ON a.ngo_id=u.user_id WHERE u.user_id<? ORDER BY u.user_id DESC LIMIT ?",
+        before,limit);
   }
 
   public List<Map<String, Object>> medicineEvents(String email, long id) {
@@ -162,14 +186,29 @@ public class DemoService {
   @Transactional
   public Map<String, Object> submit(String email, DemoController.MedicineInput input) {
     var u = safety.actor(email, "DONOR");
-    if (input.expiry().isBefore(now().toLocalDate().plusMonths(3)))
-      throw bad("This fictional demo requires at least three months of remaining shelf life.");
     if (!input.sealed() || !input.declared() || !input.photoConfirmed())
       throw bad("Sealed pack, synthetic-only declaration and label confirmation are required.");
-    one(
-        "SELECT photo_id FROM demo_photos WHERE photo_id=? AND donor_id=?",
-        input.photoId(),
-        uid(u));
+    // A photo upload is a single-use submission identity. The row lock serializes retries
+    // (including concurrent retries) and the orphan cleanup transaction.
+    one("SELECT photo_id FROM demo_photos WHERE photo_id=? AND donor_id=? FOR UPDATE",
+        input.photoId(), uid(u));
+    var existing = db.queryForList(MEDICINES +
+        "WHERE m.donor_id=? AND d.photo_id=? ORDER BY m.medicine_id FOR UPDATE", uid(u), input.photoId());
+    for (var previous : existing) {
+      if (Objects.equals(previous.get("name"), input.name().trim())
+          && Objects.equals(previous.get("batch_no"), input.batch().trim())
+          && Objects.equals(previous.get("expiry_date"), input.expiry().toString())
+          && number(previous, "quantity") == input.quantity()
+          && Objects.equals(previous.get("category"), input.category())
+          && Objects.equals(previous.get("unit"), input.unit())
+          && Objects.equals(previous.get("medicine_form"), input.form())
+          && Objects.equals(previous.get("storage_note"), input.storage()))
+        return Map.of("medicineId", number(previous, "medicine_id"), "status", "Submitted for review");
+    }
+    if (!existing.isEmpty())
+      throw new ApiException(HttpStatus.CONFLICT, "This label has already been submitted. Upload a new label for a different donation.");
+    if (input.expiry().isBefore(now().toLocalDate().plusMonths(3)))
+      throw bad("This fictional demo requires at least three months of remaining shelf life.");
     db.update(
         "INSERT INTO medicines(donor_id,name,batch_no,expiry_date,quantity,category,status)"
             + " VALUES(?,?,?,?,?,?,'LISTED')",
@@ -237,13 +276,32 @@ public class DemoService {
 
   public byte[] photo(String email, long id) {
     var u = safety.actor(email, "DONOR", "NGO", "ADMIN");
-    var photo = one("SELECT donor_id,image_bytes FROM demo_photos WHERE photo_id=?", id);
-    if (!"ADMIN".equals(u.get("role")) && number(photo, "donor_id") != uid(u)) {
-
-      if (browse(email, 10, 0, "").stream().noneMatch(m -> Objects.equals(m.get("photo_id"), id)))
-        throw denied();
+    var owner = one("SELECT donor_id FROM demo_photos WHERE photo_id=?", id);
+    if (!"ADMIN".equals(u.get("role")) && number(owner, "donor_id") != uid(u)) {
+      if (!"NGO".equals(u.get("role")) || !Boolean.TRUE.equals(u.get("verified"))
+          || !discoverable(u, null, id)) throw denied();
     }
-    return (byte[]) photo.get("image_bytes");
+    return (byte[]) one("SELECT image_bytes FROM demo_photos WHERE photo_id=?", id).get("image_bytes");
+  }
+
+  private boolean discoverable(Map<String, Object> ngo, Long medicine, Long photo) {
+    String idFilter = medicine != null ? "m.medicine_id=?" : "d.photo_id=?";
+    Object id = medicine != null ? medicine : photo;
+    return db.queryForList("SELECT u.latitude,u.longitude FROM medicines m JOIN demo_medicine_details d"
+        + " ON d.medicine_id=m.medicine_id JOIN users u ON u.user_id=m.donor_id WHERE "
+        + idFilter + " AND m.status='APPROVED' AND m.expiry_date>=? AND m.quantity>d.reserved",
+        id, now().toLocalDate()).stream().anyMatch(row -> separation(ngo, row) <= 10);
+  }
+
+  /** Only removes uploads with no submitted reference, after a full day. */
+  @Transactional
+  public boolean prunePhoto(long photoId) {
+    var candidates = db.queryForList("SELECT photo_id FROM demo_photos WHERE photo_id=?"
+        + " AND created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 DAY) FOR UPDATE", photoId);
+    if (candidates.isEmpty()) return false;
+    if (!db.queryForList("SELECT medicine_id FROM demo_medicine_details WHERE photo_id=? FOR UPDATE", photoId).isEmpty())
+      return false;
+    return db.update("DELETE FROM demo_photos WHERE photo_id=?", photoId) == 1;
   }
 
   @Transactional
@@ -310,6 +368,15 @@ public class DemoService {
     return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
   }
 
+  private long nearbyCount(Map<String,Object> ngo) {
+    if (ngo.get("latitude")==null || ngo.get("longitude")==null) return 0;
+    return db.queryForObject("SELECT COUNT(*) FROM medicines m JOIN demo_medicine_details d ON d.medicine_id=m.medicine_id"
+        + " JOIN users u ON u.user_id=m.donor_id WHERE m.status='APPROVED' AND m.expiry_date>=? AND m.quantity>d.reserved"
+        + " AND 12742*ASIN(SQRT(LEAST(1,POWER(SIN(RADIANS(u.latitude-?)/2),2)"
+        + " + COS(RADIANS(?))*COS(RADIANS(u.latitude))*POWER(SIN(RADIANS(u.longitude-?)/2),2))))<=10",
+        Long.class, now().toLocalDate(),ngo.get("latitude"),ngo.get("latitude"),ngo.get("longitude"));
+  }
+
   public List<Map<String, Object>> browse(
       String email, double radius, int months, String category) {
     var u = safety.verifiedNgo(email);
@@ -317,13 +384,14 @@ public class DemoService {
       throw bad("Invalid discovery filters.");
     List<Map<String, Object>> result = new ArrayList<>();
     if (u.get("latitude") == null || u.get("longitude") == null) return result;
-    String discovery = "SELECT u.latitude,u.longitude," + MEDICINE_COLUMNS;
+    String discovery = "SELECT u.latitude,u.longitude,EXISTS (SELECT 1 FROM requests r WHERE r.medicine_id=m.medicine_id"
+        + " AND r.receiver_id=?) AS already_requested," + MEDICINE_COLUMNS;
     for (var m :
         db.queryForList(
             discovery
                 + "WHERE m.status='APPROVED' AND m.expiry_date>=? AND m.quantity>d.reserved ORDER"
                 + " BY m.expiry_date",
-            now().toLocalDate().plusMonths(months).plusDays(months > 0 ? 1 : 0))) {
+            uid(u), now().toLocalDate().plusMonths(months).plusDays(months > 0 ? 1 : 0))) {
       double km = separation(u, m);
       if (km <= radius && (category.isBlank() || category.equals(m.get("category")))) {
         var card = new LinkedHashMap<>(m);
@@ -350,16 +418,15 @@ public class DemoService {
           + " md.medicine_id=m.medicine_id JOIN users u ON u.user_id=m.donor_id JOIN users v ON"
           + " v.user_id=r.receiver_id JOIN ngo_profiles n ON n.ngo_id=r.receiver_id ";
 
-  public List<Map<String, Object>> requests(String email) {
+  public List<Map<String, Object>> requests(String email, long before, int limit, boolean collection) {
     var u = safety.actor(email, "DONOR", "NGO", "ADMIN");
+    validatePage(before,limit);
     String role = (String) u.get("role");
-    if (role.equals("ADMIN")) return db.queryForList(REQUESTS + "ORDER BY r.request_id DESC");
-    return db.queryForList(
-        REQUESTS
-            + "WHERE "
-            + (role.equals("DONOR") ? "m.donor_id" : "r.receiver_id")
-            + "=? ORDER BY r.request_id DESC",
-        uid(u));
+    String collectionFilter = collection ? " AND r.status IN ('APPROVED','COLLECTED','CANCELLED')" : "";
+    String page = "r.request_id<?" + collectionFilter + " ORDER BY r.request_id DESC LIMIT ?";
+    if (role.equals("ADMIN")) return db.queryForList(REQUESTS + "WHERE " + page, before,limit);
+    return db.queryForList(REQUESTS + "WHERE " + (role.equals("DONOR") ? "m.donor_id" : "r.receiver_id")
+        + "=? AND " + page, uid(u),before,limit);
   }
 
   @Transactional
@@ -381,7 +448,7 @@ public class DemoService {
       throw bad("Only approved, unexpired listings can be requested.");
     if (input.quantity() > number(m, "quantity") - number(details, "reserved"))
       throw bad("Requested quantity exceeds availability.");
-    if (browse(email, 10, 0, "").stream().noneMatch(row -> number(row, "medicine_id") == medicine))
+    if (!discoverable(u, medicine, null))
       throw denied();
     if (db.queryForObject(
             "SELECT COUNT(*) FROM requests WHERE medicine_id=? AND receiver_id=?",
@@ -414,7 +481,8 @@ public class DemoService {
   @Transactional
   public void decideRequest(String email, long requestId, DemoController.Decision input) {
     var u = safety.actor(email, "DONOR");
-    var initial = one("SELECT medicine_id FROM requests WHERE request_id=?", requestId);
+    var initial = one("SELECT medicine_id,receiver_id FROM requests WHERE request_id=?", requestId);
+    one("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", initial.get("receiver_id"));
     long medicine = number(initial, "medicine_id");
     var m =
         one(
@@ -466,13 +534,75 @@ public class DemoService {
   }
 
   @Transactional
+  public void cancelRequest(String email, long requestId, DemoController.CancelInput input) {
+    var actor = safety.actor(email, "DONOR", "NGO", "ADMIN");
+    var r = lockedRequest(requestId);
+    long id = uid(actor);
+    String role = (String) actor.get("role");
+    if (!role.equals("ADMIN") && !(role.equals("DONOR") && number(r, "donor_id") == id)
+        && !(role.equals("NGO") && number(r, "receiver_id") == id)) throw denied();
+    if ("CANCELLED".equals(r.get("status"))) return; // safe repeated cancellation
+    if (!Set.of("PENDING", "APPROVED").contains(r.get("status")))
+      throw bad("Only pending or accepted requests can be cancelled.");
+    release(r, id, "Request cancelled. " + input.note());
+  }
+
+  private Map<String,Object> lockedRequest(long requestId) {
+    var initial = one("SELECT receiver_id FROM requests WHERE request_id=?", requestId);
+    one("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", initial.get("receiver_id"));
+    return one("SELECT r.request_id,r.medicine_id,r.receiver_id,r.status,r.approved_at,"
+        + " m.donor_id,m.expiry_date,d.quantity,d.code_expires,v.verified"
+        + " FROM requests r JOIN medicines m ON m.medicine_id=r.medicine_id"
+        + " JOIN demo_request_details d ON d.request_id=r.request_id"
+        + " JOIN users v ON v.user_id=r.receiver_id WHERE r.request_id=? FOR UPDATE", requestId);
+  }
+
+  private void release(Map<String,Object> r,long actor,String reason) {
+    long request = number(r,"request_id"), medicine = number(r,"medicine_id");
+    if ("APPROVED".equals(r.get("status"))) {
+      int released = db.update("UPDATE demo_medicine_details SET reserved=reserved-?"
+          + " WHERE medicine_id=? AND reserved>=?", r.get("quantity"), medicine,r.get("quantity"));
+      if (released != 1) throw new IllegalStateException("Reservation balance is inconsistent.");
+    }
+    db.update("UPDATE requests SET status='CANCELLED' WHERE request_id=?", request);
+    db.update("UPDATE demo_request_details SET code_hash=NULL,code_cipher=NULL,code_expires=NULL,"
+        + " code_attempts=0 WHERE request_id=?", request);
+    event(actor,number(r,"donor_id"),medicine,request,"CANCELLED",reason);
+    event(actor,number(r,"receiver_id"),medicine,request,"CANCELLED",reason);
+  }
+
+  @Transactional
+  public boolean releaseLapsedRequest(long requestId) {
+    var r = lockedRequest(requestId);
+    if (!"APPROVED".equals(r.get("status"))) return false;
+    // approved_at is a UTC timestamp, while code_expires is an IST wall clock.
+    boolean expiry = ((java.sql.Date) r.get("expiry_date")).toLocalDate().isBefore(now().toLocalDate());
+    boolean revoked = !Boolean.TRUE.equals(r.get("verified"));
+    boolean lapse = r.get("code_expires") != null
+        ? !time(r.get("code_expires")).plusHours(24).isAfter(now())
+        : Boolean.TRUE.equals(db.queryForObject("SELECT approved_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY)"
+            + " FROM requests WHERE request_id=?", Boolean.class, requestId));
+    if (!expiry && !revoked && !lapse) return false;
+    release(r, number(r,"donor_id"), "Reservation automatically released: "
+        + (expiry ? "medicine expired." : revoked ? "NGO verification is inactive." : "collection window lapsed."));
+    return true;
+  }
+
+  @Transactional
   public void schedule(String email, long requestId, DemoController.Schedule input) {
     var u = safety.actor(email, "DONOR");
+    var initial = one("SELECT receiver_id FROM requests WHERE request_id=?", requestId);
+    one("SELECT user_id FROM users WHERE user_id=? FOR UPDATE", initial.get("receiver_id"));
     var r = one(REQUESTS + "WHERE r.request_id=? FOR UPDATE", requestId);
     if (number(r, "donor_id") != uid(u)) throw denied();
     if (!"APPROVED".equals(r.get("status"))) throw bad("Accept the request before scheduling.");
     if (!Boolean.TRUE.equals(r.get("verified")))
       throw bad("The NGO must be verified before scheduling.");
+    if (r.get("code_expires") != null && !time(r.get("code_expires")).plusHours(24).isAfter(now()))
+      throw bad("Reservation lapsed. Refresh to see the released stock.");
+    if (r.get("code_expires") == null && Boolean.TRUE.equals(db.queryForObject(
+        "SELECT approved_at <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY) FROM requests WHERE request_id=?",
+        Boolean.class, requestId))) throw bad("Reservation lapsed. Refresh to see the released stock.");
     var current = now().withNano(0);
     var appointment = Boolean.TRUE.equals(input.immediate()) ? current : input.when();
     if (appointment == null

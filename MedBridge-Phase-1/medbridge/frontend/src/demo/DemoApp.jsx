@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { demoRequest } from '../lib/demo-api.js';
+import { LOCAL_AUTH_ENABLED } from '../lib/api.js';
 import './demo.css';
 
 import Login from './Login';
@@ -31,6 +32,8 @@ export default function DemoApp() {
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
+  const [paging, setPaging] = useState(false);
   const [search, setSearch] = useState('');
   const sequence = useRef(0);
   const [more, setMore] = useState(false);
@@ -46,6 +49,27 @@ export default function DemoApp() {
   const key = JSON.stringify([session?.token, path, filters]);
   const visible = useRef(key);
   visible.current = key;
+  const listPage = path === '/donations' ? { route: 'medicines', id: 'medicine_id' }
+    : ['/requests','/collections'].includes(path) ? { route: 'requests', id:'request_id' }
+    : path === '/admin' && role === 'ADMIN' ? { route:'accounts', id:'user_id' } : null;
+  const pageUrl = (before) => '/api/demo/' + listPage.route + '?' + new URLSearchParams({
+    limit:50, ...(path === '/collections' ? {collection:true} : {}), ...(before ? {before} : {})
+  });
+  async function loadNext() {
+    if (!listPage || paging || !records.length) return;
+    const currentKey = key;
+    const id = ++sequence.current;
+    setPaging(true);
+    try {
+      const next = await demoRequest(pageUrl(records.at(-1)[listPage.id]), session.token);
+      if (visible.current === currentKey && sequence.current === id) {
+        setRecords(old => ({ ...old, items:[...old.items,...next] }));
+        setHasMore(next.length === 50);
+      }
+    } catch(err) {
+      if (visible.current === currentKey && sequence.current === id) setError(err.message);
+    } finally { setPaging(false); }
+  }
   async function reload() {
     if (!session || visible.current !== key) return;
     const id = ++sequence.current;
@@ -56,9 +80,13 @@ export default function DemoApp() {
       let items = [];
       if (path === '/browse' && role === 'NGO' && data.user.verified)
         items = await demoRequest('/api/demo/browse?' + new URLSearchParams(filters), session.token);
+      if (listPage) items = await demoRequest(pageUrl(), session.token);
       if (path === '/notifications')
         items = await demoRequest('/api/demo/notifications', session.token);
-      if (id === sequence.current) setRecords({ path, token: session.token, items });
+      if (id === sequence.current) {
+        setRecords({ path, token: session.token, items });
+        setHasMore(Boolean(listPage && items.length===50));
+      }
     } catch (err) {
       if (id === sequence.current) {
         if (err.status === 401) logout();
@@ -71,6 +99,7 @@ export default function DemoApp() {
   useEffect(() => {
     window.scrollTo?.({ top: 0 });
     setMore(false);
+    setHasMore(false);
     setError('');
     setMessage('');
     setSelected(null);
@@ -132,35 +161,36 @@ export default function DemoApp() {
             ['/collections', Truck, 'Collections'],
           ];
   links.push(['/notifications', Bell, 'Notifications'], ['/help', CircleHelp, 'Help']);
-  const medicines = summary?.medicines || [],
-    requests = summary?.requests || [],
+  const medicines = path === '/donations' ? records : summary?.medicines || [],
+    requests = ['/requests','/collections'].includes(path) ? records : summary?.requests || [],
     current = summary?.user;
+  const counts = summary?.counts || {};
   const stats =
     role === 'DONOR'
       ? [
-          ['Donations', medicines.length],
-          ['In review', medicines.filter((m) => m.status === 'LISTED').length],
-          ['Approved', medicines.filter((m) => m.status === 'APPROVED').length],
-          ['Simulated collections', requests.filter((r) => r.status === 'COLLECTED').length],
+          ['Donations', counts.medicines ?? medicines.length],
+          ['In review', counts.listed ?? medicines.filter((m) => m.status === 'LISTED').length],
+          ['Approved', counts.approved ?? medicines.filter((m) => m.status === 'APPROVED').length],
+          ['Simulated collections', counts.collected ?? requests.filter((r) => r.status === 'COLLECTED').length],
         ]
       : role === 'NGO'
         ? [
             ['Available nearby', summary?.eligible || 0],
             [
               'Active requests',
-              requests.filter((r) => ['PENDING', 'APPROVED'].includes(r.status)).length,
+              counts.active ?? requests.filter((r) => ['PENDING', 'APPROVED'].includes(r.status)).length,
             ],
-            ['Received', requests.filter((r) => r.status === 'COLLECTED').length],
+            ['Received', counts.collected ?? requests.filter((r) => r.status === 'COLLECTED').length],
             ['Notifications', summary?.unread || 0],
           ]
         : [
-            ['Accounts', summary?.accounts?.length || 0],
-            ['Medicine records', medicines.length],
-            ['Pending review', medicines.filter((m) => m.status === 'LISTED').length],
-            ['Requests', requests.length],
+            ['Accounts', counts.accounts ?? summary?.accounts?.length ?? 0],
+            ['Medicine records', counts.medicines ?? medicines.length],
+            ['Pending review', counts.listed ?? medicines.filter((m) => m.status === 'LISTED').length],
+            ['Requests', counts.requests ?? requests.length],
           ];
   const recent = requests.filter(
-    (r) => path !== '/collections' || ['APPROVED', 'COLLECTED'].includes(r.status),
+    (r) => path !== '/collections' || ['APPROVED', 'COLLECTED','CANCELLED'].includes(r.status),
   );
   const results = records.filter((m) => m.name?.toLowerCase().includes(search.trim().toLowerCase()));
   const allowed = links.some(([to]) => to === path);
@@ -492,7 +522,7 @@ export default function DemoApp() {
                                 key={m.medicine_id}
                                 medicine={m}
                                 run={run}
-                                alreadyRequested={requested.has(m.medicine_id)}
+                                alreadyRequested={Boolean(m.already_requested) || requested.has(m.medicine_id)}
                                 request={(m) => {
                                   setSelected(m);
                                   setQuantity(1);
@@ -543,7 +573,7 @@ export default function DemoApp() {
                   {role === 'ADMIN' ? (
                     <>
                       <div className="demo-grid two">
-                        {summary?.accounts?.map((u) => (
+                        {records.map((u) => (
                           <article className="demo-card" key={u.user_id}>
                             <h2>{u.org_name || u.name}</h2>
                             <p>{u.email}</p>
@@ -599,6 +629,7 @@ export default function DemoApp() {
                   )}
                 </>
               )}
+              {listPage && hasMore && <button type="button" disabled={paging || loading} onClick={loadNext}>{paging ? 'Loading…' : 'Load more records'}</button>}
               {path === '/notifications' && (
                 <>
                   <h1>Notifications</h1>
@@ -642,6 +673,7 @@ export default function DemoApp() {
                     on-device OCR; the donor always confirms them. Handoff codes expire and are attempt
                     limited.
                   </p>
+                  {LOCAL_AUTH_ENABLED && role !== 'ADMIN' && !session.user.email?.endsWith('@medbridge.test') && <p><Link to="/account-security">Manage account recovery</Link></p>}
                   <p>
                     Records persist in isolated MySQL. Refreshing the browser ends your in-memory
                     session; sign in again to see your records.
