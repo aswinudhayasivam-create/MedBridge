@@ -50,36 +50,41 @@ const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8,
 const SKIP_NAME = /^(batch|exp|expiry|expires?|mfg|manufactured|qty|quantity|strip|tablets?|capsules?|each|contains|store|keep|dosage|use before)\b/i;
 
 function normaliseExpiry(raw) {
-  const text = String(raw || '');
-  const iso = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    const y = Number(iso[1]); const m = Number(iso[2]); const d = Number(iso[3]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y,m,0)).getUTCDate() && y >= 2000 && y <= 2100) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
-    return '';
-  }
-  const numeric = text.match(/(\d{1,2})[\/.-](\d{2,4})/);
-  let month; let year;
-  if (numeric) {
-    month = Number(numeric[1]); year = Number(numeric[2]);
-  } else {
-    const named = text.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s'.-]*(\d{2,4})\b/i);
-    if (!named) return '';
-    month = MONTHS[named[1].slice(0, 3).toLowerCase()]; year = Number(named[2]);
-  }
-  if (year < 100) year += 2000;
-  if (!month || month < 1 || month > 12 || year < 2000 || year > 2100) return '';
-  return `${year}-${String(month).padStart(2, '0')}-01`;
+  // Only examine the value immediately after the expiry marker. Do not
+  // accidentally use an adjacent manufacturing date or another field.
+  const text = String(raw || '').trim().replace(/^[:.\s-]+/, '');
+  const iso = text.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?![\d/-])/);
+  const full = text.match(/^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})(?!\d)/);
+  const numeric = text.match(/^(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})(?![\d/.-])/);
+  const named = text.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s'./-]*(\d{4}|\d{2})(?!\d)/i);
+  let y, m, d = 1;
+  if (iso) { y = Number(iso[1]); m = Number(iso[2]); if (iso[3]) d = Number(iso[3]); }
+  else if (full) { d = Number(full[1]); m = Number(full[2]); y = Number(full[3]); }
+  else if (numeric) { m = Number(numeric[1]); y = Number(numeric[2]); }
+  else if (named) { m = MONTHS[named[1].toLowerCase()]; y = Number(named[2]); }
+  else return '';
+  if (y < 100) y += 2000;
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > new Date(Date.UTC(y, m, 0)).getUTCDate()) return '';
+  // Keep the current conservative first-day convention when no day is printed.
+  return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 }
+
+const expiryMarker = /\b(?:exp(?:iry|ires?)?\b\.?(?:\s*date\b)?|use\s+before|best\s+before)/i;
+const batchMarker = /\b(?:batch|lot|b\.?\s?no\.?)\b[\s.:#-]*(?:no\b|number\b)?[\s.:#-]*/i;
 
 export function extractCandidates(text) {
   const lines = String(text || '').split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const candidates = { name: '', batch: '', expiry: '' };
-  const expiryLine = lines.find(line => /\b(exp|expiry|expires?|use before)\b/i.test(line));
-  if (expiryLine) candidates.expiry = normaliseExpiry(expiryLine);
-  const batchLine = lines.find(line => /\b(batch|b\.?\s?no\.?|lot)\b/i.test(line));
-  if (batchLine) {
-    const match = batchLine.match(/(?:batch|b\.?\s?no\.?|lot)[\s.a-z#:-]{0,12}?([A-Za-z0-9][A-Za-z0-9-]{3,19})/i);
-    if (match) candidates.batch = match[1].toUpperCase();
+  const flat = lines.join('\n');
+  const expiryMatch = expiryMarker.exec(flat);
+  if (expiryMatch) candidates.expiry = normaliseExpiry(flat.slice(expiryMatch.index + expiryMatch[0].length));
+  const batchMatch = batchMarker.exec(flat);
+  if (batchMatch) {
+    const value = flat.slice(batchMatch.index + batchMatch[0].length);
+    const stop = value.search(/\b(?:mfg|mfd|manufactured|exp(?:iry|ires?)?|use before|best before|qty)\b/i);
+    const words = (stop < 0 ? value : value.slice(0,stop)).match(/[A-Za-z0-9][A-Za-z0-9/-]{2,19}/g) || [];
+    const found = words.find(word => /\d/.test(word) && !/^\d{1,2}[/.-]\d{2,4}$/.test(word));
+    if (found) candidates.batch = found.toUpperCase();
   }
   const eligible = lines.filter(line => {
     const letters = line.replace(/[^A-Za-z]/g, '');
