@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import DemoApp from '../demo/DemoApp.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 vi.mock('../context/AuthContext.jsx',()=>({useAuth:vi.fn()}));
-vi.mock('../lib/review-api.js',()=>({REVIEW_ENABLED:true}));
+vi.mock('../lib/review-api.js',()=>({REVIEW_ENABLED:true,reviewRequest:vi.fn()}));
 vi.mock('../lib/demo-api.js',()=>({DEMO_ENABLED:false,demoRequest:vi.fn()}));
 let login;
 beforeEach(()=>{vi.clearAllMocks();login=vi.fn().mockResolvedValue({});useAuth.mockReturnValue({session:null,login});render(<MemoryRouter initialEntries={['/login']}><DemoApp/></MemoryRouter>);});

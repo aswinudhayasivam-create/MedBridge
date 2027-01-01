@@ -38,7 +38,7 @@ function normaliseExpiry(raw) {
   const iso = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (iso) {
     const y = Number(iso[1]); const m = Number(iso[2]); const d = Number(iso[3]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 2000 && y <= 2100) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+    if (m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y,m,0)).getUTCDate() && y >= 2000 && y <= 2100) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
     return '';
   }
   const numeric = text.match(/(\d{1,2})[\/.-](\d{2,4})/);

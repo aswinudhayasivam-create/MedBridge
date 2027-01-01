@@ -44,13 +44,13 @@ describe('isolated PDF-inspired demo screens',()=>{
   });
   it('marks only the selected notification through the API',async()=>{
     demoRequest.mockImplementation(async path=>path==='/api/demo/summary'?summary:path==='/api/demo/notifications'?[{notif_id:9,message:'Persisted fictional event',read:false,sent_at:'2026-10-24T10:00:00Z'}]:null);
-    view('/notifications');fireEvent.click(await screen.findByRole('button',{name:'Mark notification 9 read'}));
+    view('/notifications');fireEvent.click(await screen.findByRole('button',{name:'Mark read, notification 9'}));
     await waitFor(()=>expect(demoRequest).toHaveBeenCalledWith('/api/demo/notifications/9/read',session.token,{method:'POST'}));
   });
   it('offers a keyboard-friendly manual date fallback without inventing a date',()=>{
     const change=vi.fn();render(<DateEntry value="" onChange={change}/>);
     fireEvent.click(screen.getByRole('button',{name:'Enter date manually'}));
-    expect(screen.getByPlaceholderText('YYYY-MM-DD')).toHaveAttribute('type','text');
+    expect(screen.getByLabelText(/YYYY-MM-DD/)).toHaveAttribute('type','text');
     expect(change).not.toHaveBeenCalled();
   });
   it('does not render notification rows as listing cards while a new route loads',async()=>{

@@ -19,6 +19,7 @@ test('returns blanks for unreadable text and never invents values', () => {
 });
 test('rejects impossible dates instead of guessing', () => {
   assert.equal(extractCandidates('Vitamin C\nExp 13/2099').expiry, '');
+  assert.equal(extractCandidates('Expiry: 2027-02-29').expiry, '');
   assert.equal(extractCandidates('Vitamin C\nExp 02/99').expiry, '2099-02-01');
 });
 test('parses the bundled synthetic label wording exactly', () => {

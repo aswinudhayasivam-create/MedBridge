@@ -22,7 +22,7 @@ describe('phase 3 safe preview', () => {
   it('shows homepage safety notice', () => {
     view('/');
     expect(screen.getByText(/No medicine submissions or transfers are available/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Care is meant/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Unused medicine/i })).toBeInTheDocument();
   });
   it('does not submit real registration data in preview mode', async () => {
     const request = vi.spyOn(globalThis, 'fetch');

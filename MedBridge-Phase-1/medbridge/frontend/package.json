@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:safety": "node --test src/test/*.node.test.js",
     "test:watch": "vitest",
-    "dev:local-auth": "vite --mode local-auth --host 127.0.0.1"
+    "dev:local-auth": "vite --mode local-auth --host 127.0.0.1",
+    "test:journey": "node scripts/journey.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "6.0.2",
@@ -22,12 +23,14 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@testing-library/user-event": "^14.6.1",
     "@vitejs/plugin-react": "5.2.0",
     "jsdom": "31.3.0",
+    "playwright": "1.66.1",
     "postcss": "^8.4.49",
     "tailwindcss": "4.3.3",
     "vite": "8.4.6",

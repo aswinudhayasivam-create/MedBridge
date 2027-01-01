@@ -68,7 +68,7 @@ describe('final QA safeguards and interactions', () => {
     view('/');
     await user.click(screen.getByRole('button', { name: 'Open navigation' }));
     await user.click(screen.getByRole('link', { name: 'Get started' }));
-    expect(screen.getByRole('heading', { name: 'Join the MedBridge journey' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create a MedBridge account' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open navigation' })).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -82,6 +82,6 @@ describe('final QA safeguards and interactions', () => {
 
   it('redirects unsupported preview roles to the homepage', () => {
     view('/preview/admin');
-    expect(screen.getByRole('heading', { name: /Care is meant/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Unused medicine/ })).toBeInTheDocument();
   });
 });
