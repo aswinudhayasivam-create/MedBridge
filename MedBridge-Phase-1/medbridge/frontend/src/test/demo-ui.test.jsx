@@ -70,3 +70,21 @@ describe('isolated PDF-inspired demo screens',()=>{
     await waitFor(()=>expect(finishBrowse).toBeTypeOf('function'));await act(async()=>finishBrowse([]));
   });
 });
+
+it('offers only NGO users an export of displayed completed collections', async () => {
+  session.user.role='NGO';
+  summary.user={name:'Divya Rao',role:'NGO',verified:true};
+  const records=[{request_id:9, medicine_id:1, medicine_name:'Completed fictional sample', status:'COLLECTED', quantity:1, unit:'strips', verified:true, completed_at:'2027-01-01T10:00:00Z'}];
+  demoRequest.mockImplementation(async path=>path==='/api/demo/summary'?summary:records);
+  view('/collections');
+  expect(await screen.findByRole('button',{name:'Download displayed collections (CSV)'})).toBeEnabled();
+});
+
+it('does not offer a collection export when the NGO has no completed collection', async () => {
+  session.user.role='NGO';
+  summary.user={name:'Divya Rao',role:'NGO',verified:true};
+  demoRequest.mockImplementation(async path=>path==='/api/demo/summary'?summary:[]);
+  view('/collections');
+  await screen.findByText('No collections yet.');
+  expect(screen.queryByRole('button',{name:'Download displayed collections (CSV)'})).not.toBeInTheDocument();
+});
