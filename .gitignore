@@ -1,35 +1,43 @@
-# Secrets / local environment
-.env
-.env.*
-!.env.example
+/.local-auth/
+**/target/
+**/.env
+**/.env.local
+**/.env.*.local
+*.log
+
+# Generated private local review fixture credentials; never publish.
+/.review/
+
+# Never commit private release scripts, settings, generated credentials or local TLS files.
+/review-prep/
+**/tidb-review-settings*.json
+**/tidb-review-settings*.txt
 *.pem
 *.key
+*.p12
+*.jks
 
-# Java / Maven
-target/
-*.class
-*.jar
-*.war
-hs_err_pid*
+**/.env.*
+!**/.env.example
+**/.attach_pid*
 
-# Node / Vite
-node_modules/
-dist/
-.npm/
-coverage/
-
-# Logs and local data
-*.log
-logs/
-*.db
-*.sqlite*
-
-# IDE / OS
-.idea/
-*.iml
-.vscode/
-.project
-.classpath
-.settings/
-.DS_Store
-Thumbs.db
+# Preserve main's local build and editor exclusions.
+**/*.class
+**/*.jar
+**/*.war
+**/hs_err_pid*
+**/node_modules/
+**/dist/
+**/.npm/
+**/coverage/
+**/logs/
+**/*.db
+**/*.sqlite*
+**/.idea/
+**/*.iml
+**/.vscode/
+**/.project
+**/.classpath
+**/.settings/
+**/.DS_Store
+**/Thumbs.db

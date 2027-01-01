@@ -1,103 +1,105 @@
-# MedBridge — Smart Medicine Redistribution Network
+# MedBridge
 
-MedBridge is a **donation-only** medicine-redistribution concept: donors offer
-surplus medicine, fictional NGO/clinic receivers request it, and an
-administrator screens records. No selling, resale, checkout, prices or
-payments. It is a college engineering demonstration, **not** an operational
-medicine-distribution service or a medical clearance system.
+MedBridge is a portfolio application that simulates how donors offer unused medicine, administrators review listings and NGOs request and collect eligible packs. Use fictional details and computer-generated labels only.
 
-## What is on `main` (read this first)
+![MedBridge home page in the local app](docs/screens/home.jpg)
 
-The default branch, `main`, contains only the **Phase 1 foundation snapshot**,
-nested under [`MedBridge-Phase-1/medbridge/`](MedBridge-Phase-1/medbridge/):
+## The problem
 
-- Spring Boot 3.5.16 / Java 17 backend with a single endpoint,
-  `GET /api/health`; every other API path is denied. There is **no**
-  authentication, JWT login, role workflow, medicine listing/discovery,
-  handover flow, or test suite on `main`, even though some dependencies for
-  later phases (Spring Security, JJWT, Tess4J, mail) are already declared in
-  `backend/pom.xml`.
-- React 18 / Vite 5 / Tailwind starter frontend: one static Phase 1 landing
-  screen (`frontend/src/App.jsx`). No dashboards or login UI.
-- MySQL 8 schema (`backend/src/main/resources/schema.sql`: `users`,
-  `ngo_profiles`, `medicines`, `requests`, `notifications`) plus fictional
-  seed fixtures (`data.sql`). Seeding is **opt-in** (see below) and the
-  fixtures are demo-only.
+An offer alone tells an NGO little about the pack, whether it is still available or who agreed to collect it. MedBridge keeps the label, review decision, requested quantity and collection record together. No physical medicine is exchanged through the app.
 
-A separate remote branch,
-[`feature/tidb-hosted-review`](https://github.com/aswinudhayasivam-create/MedBridge/tree/feature/tidb-hosted-review),
-exists and earlier documentation described a fuller application living there.
-That branch is **not merged into `main`**, its contents are not what a clone
-of `main` gives you, and this README makes no claim about its current state.
-Whether to merge, replace, or delete it is a maintainer decision.
+## What you can do
 
-There is **no live hosted demo**. An earlier temporary hosted review demo
-ended on 22 November 2026; its links and login details have been removed.
-No demo credentials are published in this repository's documentation, and
-none should be added: create your own local accounts/fixtures with passwords
-you choose locally and never commit them.
+- **Donors** register locally, upload a sample label, confirm the details, declare the condition and track review. Browser OCR can suggest a name, batch and expiry. Manual entry works without it.
+- **Administrators** review listings and NGO applications, revoke verification, monitor requests and inspect recent activity.
+- **Verified NGOs** search approved listings by name and filter by category, distance or remaining shelf life. Each NGO can make one request per listing.
+- **Both parties** see status changes and notifications. Acceptance reserves stock. The donor schedules collection and reveals a four-digit code. Only the requesting NGO can confirm receipt.
 
-## Run the Phase 1 snapshot locally
+| Label check | Admin review | NGO search | Confirmed collection |
+| --- | --- | --- | --- |
+| ![Donor checks sample label](docs/screens/label.jpg) | ![Reviewer checks declared condition and expiry](docs/screens/review.jpg) | ![NGO filters listings](docs/screens/browse.jpg) | ![NGO sees the completed timeline](docs/screens/collection.jpg) |
 
-Prerequisites: JDK 17, Maven 3.9+, MySQL 8.0+ running locally, Node.js 20+
-and npm. Full detail is in
-[`MedBridge-Phase-1/medbridge/README.md`](MedBridge-Phase-1/medbridge/README.md);
-the short version, from the repository root:
+## Stack
+
+Java 17, Spring Boot 4.2.1, Spring Security, Nimbus JOSE, BCrypt, JPA and JDBC. React 18, React Router, Vite, Tailwind CSS, Lucide, locally bundled Fraunces and DM Sans, and optional Tesseract.js. MySQL 8.4 runs locally. A separate, disabled-by-default profile targets TiDB Cloud Starter over verified TLS.
+
+## Run the complete app locally
+
+Use this branch for the full app. The default branch has an earlier implementation. You need a JDK 17, Maven 3.9+, Node 24 with npm, Git, OpenSSL and a local Docker engine. No hosted account, external database or paid service is needed. The commands use Bash. Keep the database and API bound to loopback.
+
+### 1. Start MySQL and the API
+
+Run the following in one terminal. It creates a local database container and generates private credentials in the shell. Use a fresh container name for a separate database. Keep the same shell for API restarts.
 
 ```bash
-# 1. Create the database and a restricted local user first (see nested
-#    README). Choose your own local password; do not commit it.
-# 2. Backend (terminal 1):
+git clone --branch audit-fixes https://github.com/aswinudhayasivam-create/MedBridge.git
+cd MedBridge
+export PHASE4_DB_USERNAME=mb_local
+export PHASE4_DB_PASSWORD="$(openssl rand -hex 32)"
+export PHASE4_JWT_SECRET="$(openssl rand -hex 48)"
+export MYSQL_DATABASE=medbridge_phase4_dev
+export MYSQL_USER="$PHASE4_DB_USERNAME" MYSQL_PASSWORD="$PHASE4_DB_PASSWORD"
+export MYSQL_ROOT_PASSWORD="$(openssl rand -hex 32)"
+docker run --detach --name medbridge-local \
+  --publish 127.0.0.1:13306:3306 \
+  --env MYSQL_DATABASE --env MYSQL_USER --env MYSQL_PASSWORD --env MYSQL_ROOT_PASSWORD \
+  mysql:8.4
+until docker exec medbridge-local sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h127.0.0.1 -u"$MYSQL_USER" -D"$MYSQL_DATABASE" -e "SELECT 1"' >/dev/null 2>&1
+do sleep 2; done
 cd MedBridge-Phase-1/medbridge/backend
-export DB_URL='jdbc:mysql://localhost:3306/medbridge?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
-export DB_USERNAME='medbridge'
-export DB_PASSWORD='<the local password you chose>'
-# Opt in to schema + fictional seed fixtures for local demo only:
-export SQL_INIT_MODE='always'
-mvn spring-boot:run
-# Health check: curl http://localhost:8080/api/health
+SPRING_PROFILES_ACTIVE=local-auth APP_ALLOW_REGISTRATION=true APP_DEMO_WORKFLOWS=true mvn spring-boot:run
 ```
+
+The profile pins MySQL to `127.0.0.1:13306/medbridge_phase4_dev` and the API to `127.0.0.1:8080`. It runs [schema.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/schema.sql) and [demo-schema.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/demo-schema.sql) and provisions local fixtures. Skip the older manual `data.sql` seed, which uses different records. The example environment files describe other modes and are unnecessary here.
+
+### 2. Start the website
+
+In a second terminal from the repository root, run
 
 ```bash
-# 3. Frontend (terminal 2, from the repository root):
 cd MedBridge-Phase-1/medbridge/frontend
-npm install
-npm run dev
-# Visit http://localhost:5173 (Vite proxies /api/* to localhost:8080)
+npm ci
+VITE_ENABLE_AUTH_SUBMISSIONS=true VITE_ENABLE_DEMO_WORKFLOWS=true VITE_API_BASE_URL= npm run dev:local-auth
 ```
 
-Without `SQL_INIT_MODE=always`, SQL initialisation is off
-(`spring.sql.init.mode` defaults to `never` via that variable), so a plain
-deployment does not create the schema or seed demo accounts. Never enable
-seeding against a real/production database: the seed fixtures are fictional
-accounts whose shared password was published in this repo's history, so treat
-them as compromised — delete them or replace their password hashes with ones
-you generate locally before building any login on top of them.
+Open [the local app](http://127.0.0.1:5173). Vite proxies relative API requests. Ordinary `npm run dev` and `npm run build` provide a read-only preview. Both registration and workflow flags are off by default. Never put credentials in a Vite variable.
 
-## Configuration
+Stop the two processes with Ctrl+C, then run `docker stop medbridge-local`. Restart with `docker start medbridge-local` and the same credentials. Store them privately if you need the database after closing the shell. The existing Windows PowerShell launchers use an F: drive and Docker Desktop. Run `./scripts/phase4-local-auth.ps1 Prepare` once, then `./scripts/phase5-demo.ps1 Database`, `Backend` and `Frontend` separately from the root after installing frontend dependencies.
 
-Backend configuration is environment-driven
-(`MedBridge-Phase-1/medbridge/backend/src/main/resources/application.properties`).
-Relevant variables: `PORT` (default 8080), `DB_URL`, `DB_USERNAME`,
-`DB_PASSWORD`, `SQL_INIT_MODE` (default `never`), `MAIL_HOST`, `MAIL_PORT`,
-`MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_AUTH`, `MAIL_STARTTLS`, `JWT_SECRET`,
-`FRONTEND_URL`. Secret variables have empty defaults; set real values only in
-your shell/deployment environment, never in committed files. Note there is
-no `.env` loading and no `.env.example` on `main` — export variables in the
-shell that runs Maven.
+### 3. Try the three roles
 
-## Safety constraints
+Open separate browser tabs for each role. Sessions live in memory, so reloading signs you out. **Log in** offers four local-only account buttons that fill the form. They are shared test fixtures. Never expose the local server to the internet.
 
-This is an educational prototype, **not authorization to redistribute
-drugs**. Medicine collection/distribution may require licensed partners,
-permitted supply chains, correct storage, tamper-evident packaging, batch
-traceability, recall checks, and a pharmacist's review, depending on
-jurisdiction. Controlled medicines and items barred by applicable rules must
-never become transferable by admin override. Do not enter real medicine,
-patient, or address information into any demo instance, and do not reuse any
-password that ever appeared in this repository's history.
+| Account | Local identity | What to try |
+| --- | --- | --- |
+| Donor | meera@medbridge.test | Offer a pack or create a new donor instead |
+| Admin | admin@medbridge.test | Approve the listing with a review note |
+| Verified NGO | divya@medbridge.test | Search for the approved pack and request a quantity |
+| Pending NGO | pending@medbridge.test | Check that browsing is restricted before approval |
 
-## Licence
+1. Create a donor with a fictional email and a unique test password. The app assigns a shared test location without collecting GPS data. Open **New donation** and use **Use synthetic sample details**, then download the generated sample label, or upload your own synthetic PNG/JPEG up to 1 MB. Use a date at least three months away. Confirm the label and submit.
+2. In the admin tab open **Medicine review**, check the pack, write a note and approve. In the verified NGO tab open **Browse donations**, choose the pack and send a request.
+3. Back in the donor tab open **NGO requests**, accept with a note and schedule collection now or within seven days, in India Standard Time. Reveal the code privately. In the NGO tab open **Collections** and enter it. Reopen a page from the menu to fetch recent changes.
 
-No licence file is present in this repository yet, so default copyright
-applies. Adding a licence is the maintainer's decision.
+## Verify
+
+From the backend directory, `mvn verify` runs Java tests including a Docker-backed schema test. `mvn -Dtest=ReviewMySqlIT test` uses a separate temporary MySQL container on port 13307. In the shell with the local credentials and an isolated running database, stop the API before running
+
+```bash
+APP_ALLOW_REGISTRATION=true mvn -Dtest=LocalAuthMySqlIT test
+APP_DEMO_WORKFLOWS=true mvn -Dtest=DemoMySqlIT test
+```
+
+From the frontend directory, run `npm test`, `npm run test:safety`, `npm audit` and `npm run build`. With both local servers running, use `npx playwright install chromium` followed by `npm run test:journey`. Use `npm run test:ocr-browser` for the cold-browser OCR and manual fallback check. This creates a test donor, listing and collection in the local database and checks key mobile screens with axe. Use a disposable database.
+
+## Limits
+
+- A simulation only. The app cannot validate clinical suitability, actual NGO licences, physical storage, chain of custody or legal permission. Never upload personal or medical data.
+- The browser sends the sample image to the API for storage. Optional OCR serves its engine and English model from the application origin. It does not need a third-party network connection when the local application server is running. Recognition can fail or be inaccurate. A human must check the label.
+- A local, individually registered donor or NGO can generate a one-use recovery code after re-entering their password. Store it privately; it expires after 30 days. Recovery is not available for shared demo credentials, administrators or hosted review identities. Explicit sign-out revokes that session on the server when the request succeeds; recovery invalidates all existing sessions. Closing or refreshing a browser still merely clears in-memory state.
+- Cancel a pending or accepted request from its card. Unscheduled accepted reservations lapse after seven days; scheduled ones release stock 24 hours after code expiry. Expired medicines and revoked NGO reservations are released by periodic housekeeping while the backend runs. Collected inventory stays consumed. A retry using the same uploaded label and unchanged donation returns the original record; a different listing requires a new upload. Unused label uploads become eligible for cleanup after 24 hours.
+- Dashboard totals are computed separately from recent records. Donation, request and account lists load 50 records at a time. The browse list remains a geographic demo search; real-time updates and full large-scale profiling are not implemented.
+- Existing local-auth databases automatically create the new authentication tables when starting the upgraded backend. For other manually initialized isolated databases, apply [auth-session-migration.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/auth-session-migration.sql) as the schema owner before starting. Previous bearer tokens cannot survive the upgrade; sign in again. Existing demo tables can also add the two lookup indexes with [demo-photo-index-migration.sql](MedBridge-Phase-1/medbridge/backend/src/main/resources/demo-photo-index-migration.sql); fresh tables include them.
+- The previous hosted review is closed. A hosted frontend preview is not proof of working authentication or database connectivity. No full hosted demo has been verified. Local behavior was exercised with MySQL. TiDB deployment, restart and concurrency behavior remain unverified.
+
+[API reference](API-DOCUMENTATION.md) · [Audit and roadmap](docs/AUDIT.md) · [Changes](CHANGELOG.md) · [Isolated TiDB setup](docs/TIDB-REVIEW-MIGRATION.md) · [Contact via GitHub](https://github.com/aswinudhayasivam-create/MedBridge/issues)
