@@ -23,6 +23,7 @@ import Login from './Login';
 import DonationForm from './DonationForm';
 import { Badge, Empty, Field, Photo, date, day, status } from './Shared';
 import { MedicineCard, RequestCard } from './Cards';
+import { downloadCollectionsCsv } from '../lib/csv.js';
 export default function DemoApp() {
   const { session, logout, refreshProfile } = useAuth();
   const location = useLocation();
@@ -559,6 +560,14 @@ export default function DemoApp() {
                   <p className="demo-muted">
                     Use fictional collection instructions. Times are shown in India Standard Time.
                   </p>
+                  {path === '/collections' && role === 'NGO' && recent.some(r => r.status === 'COLLECTED') && (
+                    <div className="demo-actions">
+                      <button type="button" onClick={() => {
+                        try { downloadCollectionsCsv(recent); }
+                        catch { setError('Collection export is unavailable in this browser.'); }
+                      }}>Download displayed collections (CSV)</button>
+                    </div>
+                  )}
                   <div className="demo-grid two">
                     {recent.map((r) => (
                       <RequestCard key={r.request_id} record={r} role={role} run={run} />
