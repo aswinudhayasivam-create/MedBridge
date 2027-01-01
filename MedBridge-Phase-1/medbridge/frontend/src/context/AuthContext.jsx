@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../lib/api.js';
 import { DEMO_ENABLED } from '../lib/demo-api.js';
+import { PUBLIC_DEMO_ENABLED } from '../lib/public-demo-api.js';
 import { REVIEW_ENABLED } from '../lib/review-api.js';
 
 const AuthContext = createContext(null);
@@ -45,7 +46,7 @@ export function AuthProvider({ children }) {
     setLogoutNotice('');
     const data = await apiRequest('/api/auth/register', { method: 'POST', body });
     try { return await establishSession(data); }
-    catch { throw new Error('The local test account was created, but sign-in could not be confirmed. Please log in.'); }
+    catch { throw new Error((PUBLIC_DEMO_ENABLED ? 'The fictional test account' : 'The local test account') + ' was created, but sign-in could not be confirmed. Please log in.'); }
   }
 
   async function refreshProfile() {

@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 
-const origin = 'http://127.0.0.1:5173';
+const origin = process.env.MEDBRIDGE_JOURNEY_URL ? new URL(process.env.MEDBRIDGE_JOURNEY_URL).origin : 'http://127.0.0.1:5173';
+const publicDemo = Boolean(process.env.MEDBRIDGE_JOURNEY_URL);
+if (publicDemo && !origin.startsWith('https://')) throw new Error('Live journey requires HTTPS');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const viewport = { width: 390, height: 844 };
 const button = (scope, name) => scope.getByRole('button', { name, exact: true }).click();
@@ -33,7 +35,7 @@ async function check(page, stage) {
 async function open(path) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(publicDemo ? 90000 : 12000);
   await page.goto(origin + path);
   return page;
 }
@@ -57,7 +59,7 @@ try {
   await check(donor, 'home');
   await donor.goto(origin + '/register');
   await fill(donor, 'Full name', 'Sample donor');
-  await fill(donor, 'Email address', randomUUID() + '@example.invalid');
+  await fill(donor, 'Email address', randomUUID() + (publicDemo ? '@demo.medbridge.invalid' : '@example.invalid'));
   await fill(donor, 'Password', randomUUID());
   await button(donor, 'Create account');
   await donor.waitForURL('**/dashboard');

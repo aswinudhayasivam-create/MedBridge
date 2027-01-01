@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { demoRequest } from '../lib/demo-api.js';
+import { PUBLIC_DEMO_ENABLED } from '../lib/public-demo-api.js';
 import { LOCAL_AUTH_ENABLED } from '../lib/api.js';
 import './demo.css';
 
@@ -227,12 +228,13 @@ export default function DemoApp() {
           <Link to={path === '/dashboard' ? '/' : '/dashboard'}>
             {path === '/dashboard' ? '← Home' : '← Dashboard'}
           </Link>
-          <Badge>Simulation</Badge>
+          <Badge>{PUBLIC_DEMO_ENABLED ? "Public demo" : "Simulation"}</Badge>
           <Link to="/notifications" aria-label={`Notifications, ${summary?.unread || 0} unread`}>
             <Bell size={20} />
             <span>{summary?.unread || 0}</span>
           </Link>
         </header>
+        {PUBLIC_DEMO_ENABLED && <p className="demo-muted">Shared fictional simulation. Never enter real names, addresses, medicine or personal information. No actual collection occurs.</p>}
         <div className="demo-content" aria-busy={busy}>
           {error && (
             <div role="alert" className="demo-error">

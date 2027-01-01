@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { DEMO_ENABLED } from './lib/demo-api.js';
 import { REVIEW_ENABLED } from './lib/review-api.js';
 const DemoApp =
-  __MEDBRIDGE_DEMO_SERVER__ || __MEDBRIDGE_REVIEW_BUILD__
+  __MEDBRIDGE_DEMO_SERVER__ || __MEDBRIDGE_REVIEW_BUILD__ || __MEDBRIDGE_PUBLIC_DEMO_BUILD__
     ? lazy(() => import('./demo/DemoApp.jsx'))
     : null;
 import { Link, Route, Routes, useLocation } from 'react-router-dom';

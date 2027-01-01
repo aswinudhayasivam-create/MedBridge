@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, HandHeart, ShieldCheck, UsersRound } from 'lucide-react';
 import { AUTH_ENABLED } from '../lib/api.js';
+import { PUBLIC_DEMO_ENABLED } from '../lib/public-demo-api.js';
+import { isSyntheticEmail } from '../lib/public-demo-client.js';
 import { REVIEW_ENABLED } from '../lib/review-api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -97,7 +99,7 @@ export function AuthPage({ register = false }) {
       return;
     }
     const problem = register
-      ? validateRegistration(form)
+      ? (PUBLIC_DEMO_ENABLED && !isSyntheticEmail(form.email) ? 'Use a fictional email alias ending @demo.medbridge.invalid.' : validateRegistration(form))
       : !EMAIL_RE.test(form.email.trim()) || !form.password
         ? 'Enter your email and password.'
         : '';
@@ -116,8 +118,8 @@ export function AuthPage({ register = false }) {
         replace: true,
         state: {
           authMessage: register
-            ? 'Local test account created.'
-            : 'Signed in to your local test account.',
+            ? (PUBLIC_DEMO_ENABLED ? 'Fictional test account created.' : 'Local test account created.')
+            : (PUBLIC_DEMO_ENABLED ? 'Signed in to your fictional test account.' : 'Signed in to your local test account.'),
         },
       });
     } catch (err) {
@@ -145,9 +147,9 @@ export function AuthPage({ register = false }) {
             <div className="preview-alert" role="status">
               <ShieldCheck size={19} />
               <div>
-                <b>{AUTH_ENABLED ? 'Local development mode' : 'Safe preview mode'}</b>
+                <b>{PUBLIC_DEMO_ENABLED ? 'Public synthetic demo' : AUTH_ENABLED ? 'Local development mode' : 'Safe preview mode'}</b>
                 <span>
-                  {AUTH_ENABLED
+                  {PUBLIC_DEMO_ENABLED ? 'Use fictional identities and labels only. Never enter real names, medicine, addresses, email, licence numbers or a reused password.' : AUTH_ENABLED
                     ? 'Use fictional information. New accounts join the shared test area. No GPS or real address is required.'
                     : 'Registration and sign-in submissions are currently disabled. No account data will be sent.'}
                 </span>
@@ -184,12 +186,13 @@ export function AuthPage({ register = false }) {
                       <small>For organizations</small>
                     </button>
                   </div>
+                  {PUBLIC_DEMO_ENABLED && <button type="button" className="btn btn-outline" onClick={() => { const id = crypto.randomUUID().slice(0, 12); setForm(s => ({ ...s, name: 'Sample donor ' + id, email: id + '@demo.medbridge.invalid', orgName: 'Sample NGO ' + id, licenseNo: 'DEMO-' + id, serviceArea: 'Fictional test area' })); }}>Generate fictional identity</button>}
                   <Field
                     id="full-name"
                     error={fieldErrors.name}
                     label="Full name"
                     required
-                    autoComplete="name"
+                    autoComplete={PUBLIC_DEMO_ENABLED ? 'off' : 'name'}
                     maxLength={120}
                     value={form.name}
                     onChange={update('name')}
@@ -201,7 +204,7 @@ export function AuthPage({ register = false }) {
                 error={fieldErrors.email}
                 label="Email address"
                 required
-                autoComplete="email"
+                autoComplete={PUBLIC_DEMO_ENABLED ? 'off' : 'email'}
                 type="email"
                 maxLength={190}
                 value={form.email}
@@ -281,7 +284,7 @@ export function AuthPage({ register = false }) {
                 className="btn btn-mint btn-block"
                 disabled={loading || !AUTH_ENABLED}
               >
-                {loading ? 'Please wait…' : register ? 'Create account' : 'Sign in'}{' '}
+                {loading ? (PUBLIC_DEMO_ENABLED ? 'Connecting to demo server…' : 'Please wait…') : register ? 'Create account' : 'Sign in'}{' '}
                 <ArrowRight size={17} />
               </button>
             </form>
@@ -291,7 +294,7 @@ export function AuthPage({ register = false }) {
                 {register ? 'Log in' : 'Create an account'}
               </Link>
             </p>
-            {!register && AUTH_ENABLED && !REVIEW_ENABLED && <p><Link to="/recover">Use a recovery code</Link></p>}
+            {!register && AUTH_ENABLED && !REVIEW_ENABLED && !PUBLIC_DEMO_ENABLED && <p><Link to="/recover">Use a recovery code</Link></p>}
             <div className="demo-links">
               Preview without an account: <Link to="/preview/donor">Donor workspace</Link>
               <span>·</span>

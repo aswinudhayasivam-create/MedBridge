@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { demoAccounts } from '../lib/demo-accounts';
+import { PUBLIC_DEMO_ENABLED, publicDemoReadiness } from '../lib/public-demo-api.js';
 import { REVIEW_ENABLED } from '../lib/review-api';
 import { Badge, Field } from './Shared';
 export default function Login() {
@@ -37,9 +38,10 @@ export default function Login() {
       </aside>
       <section className="demo-login-content">
         <form onSubmit={submit} autoComplete="off" className="demo-card">
-          <Badge>{REVIEW_ENABLED ? 'Private review' : 'Local simulation'}</Badge>
+          <Badge>{REVIEW_ENABLED ? 'Private review' : PUBLIC_DEMO_ENABLED ? 'Public synthetic simulation' : 'Local simulation'}</Badge>
           <h2>Welcome back</h2>
-          {!REVIEW_ENABLED && <p>Choose a role or use your own local account.</p>}
+          {!REVIEW_ENABLED && <p>Choose a fictional role or use your fictional test account.</p>}
+          {PUBLIC_DEMO_ENABLED && <p>Public shared demo: everyone can use the same demo roles. Never enter real medicine, addresses, email or personal information. Use a password you do not use elsewhere. <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { await publicDemoReadiness(); setError('Demo server is ready.'); } catch (err) { setError(err.message); } finally { setBusy(false); } }}>Check / retry server readiness</button></p>}
           {!REVIEW_ENABLED && (
             <fieldset className="demo-account-picker">
               <legend>Choose a fictional demo account</legend>
@@ -100,13 +102,13 @@ export default function Login() {
             </p>
           )}
           <button className="demo-primary" disabled={busy}>
-            {busy ? 'Signing in…' : 'Login'}
+            {busy ? (PUBLIC_DEMO_ENABLED ? 'Connecting to demo server…' : 'Signing in…') : 'Login'}
           </button>
           <p className="demo-muted">
             {REVIEW_ENABLED ? (
               'Registration is closed for private reviews.'
             ) : (
-              <> <Link to="/register">Create a local account</Link> · <Link to="/recover">Use a recovery code</Link> </>
+              <> <Link to="/register">{PUBLIC_DEMO_ENABLED ? "Create a fictional account" : "Create a local account"}</Link>{!PUBLIC_DEMO_ENABLED && <> · <Link to="/recover">Use a recovery code</Link></>} </>
             )}
           </p>
         </form>

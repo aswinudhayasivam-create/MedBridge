@@ -1,10 +1,12 @@
 import { AUTH_ENABLED, apiRequest, ApiError } from './api.js';
 
+import { PUBLIC_DEMO_ENABLED, publicDemoRequest } from './public-demo-api.js';
 import { REVIEW_ENABLED, reviewRequest } from './review-api.js';
 
-export const DEMO_ENABLED = __MEDBRIDGE_DEMO_SERVER__ && AUTH_ENABLED;
+export const DEMO_ENABLED = (__MEDBRIDGE_DEMO_SERVER__ && AUTH_ENABLED) || PUBLIC_DEMO_ENABLED;
 
 export async function demoRequest(path, token, { method = 'GET', body, binary = false } = {}) {
+  if (PUBLIC_DEMO_ENABLED) return publicDemoRequest(path, { method, body, token, binary });
   if (REVIEW_ENABLED) return reviewRequest(path, { method, body, token, binary });
   if (!DEMO_ENABLED) throw new ApiError('Fictional demo workflows are disabled.', 404);
   const capability = await apiRequest('/api/auth/local-mode');

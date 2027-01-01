@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { AUTH_ENABLED, apiRequest } from '../lib/api.js';
+import { PUBLIC_DEMO_ENABLED } from '../lib/public-demo-api.js';
 import { REVIEW_ENABLED } from '../lib/review-api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -27,7 +28,7 @@ function SecurityLayout({ title, children, back = '/login' }) {
 }
 
 function unavailable() {
-  return !AUTH_ENABLED || REVIEW_ENABLED;
+  return !AUTH_ENABLED || REVIEW_ENABLED || PUBLIC_DEMO_ENABLED;
 }
 
 export function AccountSecurityPage() {
