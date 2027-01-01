@@ -27,9 +27,9 @@ An offer alone tells an NGO little about the pack, whether it is still available
 
 ## What you can do
 
-- **Donors** register in the public demo or locally, upload a sample label, confirm the details, declare the condition and track review. Browser OCR can suggest a name, batch and expiry. Manual entry works without it.
+- **Donors** register in the public demo or locally, upload a sample label, confirm the details, declare the condition and track review. Browser OCR can suggest a name, batch and expiry, distinguish manufacturing dates from expiry dates, and show any differences from the entered fields. Manual entry remains available and explicit label confirmation is required.
 - **Administrators** review listings and NGO applications, revoke verification, monitor requests and inspect recent activity.
-- **Verified NGOs** search approved listings by name and filter by category, distance or remaining shelf life. Each NGO can make one request per listing.
+- **Verified NGOs** search approved listings by name and filter by category, distance or remaining shelf life. Each NGO can make one request per listing. Verified NGOs can download their displayed completed collection records as a CSV (no notes, contact details or handoff codes).
 - **Both parties** see status changes and notifications. Acceptance reserves stock. The donor schedules collection and reveals a four-digit code. Only the requesting NGO can confirm receipt.
 
 | Label check | Admin review | NGO search | Confirmed collection |
