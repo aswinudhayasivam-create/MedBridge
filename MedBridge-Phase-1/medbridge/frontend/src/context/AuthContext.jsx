@@ -8,6 +8,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   // Keep JWT in memory only. Refreshing the page ends the session intentionally.
   const [session, setSession] = useState(null);
+  const [logoutNotice, setLogoutNotice] = useState('');
 
   useEffect(() => {
     if (!session) return;
@@ -34,12 +35,14 @@ export function AuthProvider({ children }) {
 
   async function login(email, password) {
     setSession(null);
+    setLogoutNotice('');
     const data = await apiRequest('/api/auth/login', { method: 'POST', body: { email, password } });
     return establishSession(data);
   }
 
   async function register(body) {
     setSession(null);
+    setLogoutNotice('');
     const data = await apiRequest('/api/auth/register', { method: 'POST', body });
     try { return await establishSession(data); }
     catch { throw new Error('The local test account was created, but sign-in could not be confirmed. Please log in.'); }
@@ -57,7 +60,22 @@ export function AuthProvider({ children }) {
     }
   }
 
-  const value = useMemo(() => ({ session, login, register, logout: () => { setSession(null); }, refreshProfile }), [session]);
+  async function logout() {
+    const token = session?.token;
+    setSession(null);
+    if (!token) return;
+    setLogoutNotice('Signing out of the server…');
+    try {
+      const result = await apiRequest('/api/auth/logout', { method: 'POST', token });
+      if (result?.revoked !== true) throw new Error('Unexpected sign-out response.');
+      setLogoutNotice('');
+    } catch (error) {
+      setLogoutNotice(error.status === 401 ? '' :
+        'Signed out on this device. Server sign-out could not be confirmed; a copied token may remain active until it expires.');
+    }
+  }
+
+  const value = useMemo(() => ({ session, login, register, logout, logoutNotice, refreshProfile }), [session, logoutNotice]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

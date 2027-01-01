@@ -39,7 +39,7 @@ public class JwtService {
 
     public String generate(User user) {
         Instant now = Instant.now();
-        var claims = JwtClaimsSet.builder().subject(user.getEmail()).issuedAt(now)
+        var claims = JwtClaimsSet.builder().subject(user.getEmail()).id(java.util.UUID.randomUUID().toString()).issuedAt(now)
             .expiresAt(now.plusSeconds(expirySeconds)).build();
         return encoder.encode(JwtEncoderParameters.from(header(), claims)).getTokenValue();
     }

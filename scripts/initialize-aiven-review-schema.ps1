@@ -19,7 +19,7 @@ $resources=Join-Path $repo 'MedBridge-Phase-1\medbridge\backend\src\main\resourc
 $files=@('schema.sql','demo-schema.sql','review-schema.sql')
 $tables=@('users','ngo_profiles','medicines','requests','notifications',
           'demo_medicine_details','demo_photos','demo_request_details','demo_events',
-          'demo_ngo_applications','review_environment')
+          'demo_ngo_applications','review_environment','auth_sessions','auth_recovery_codes')
 
 if ($AivenHostName -cnotmatch '^medbridge-mysql-aswin-582c\.[a-z0-9-]+\.aivencloud\.com$') {
   throw 'Unknown Aiven host: not the approved MedBridge service.'
@@ -80,7 +80,7 @@ try {
   $actual=@($names -split "\r?\n" | Where-Object { $_ -ne '' } | Sort-Object)
   $expected=@($tables | Sort-Object)
   if (@(Compare-Object -ReferenceObject $expected -DifferenceObject $actual).Count -ne 0) {
-    throw 'Review table-name inventory differs from the 11 expected tables.'
+    throw 'Review table-name inventory differs from the 13 expected tables.'
   }
   $marker=SqlQuery "SELECT COUNT(*) FROM review_environment WHERE environment_id='medbridge-portfolio-v1' AND purpose='SYNTHETIC_PORTFOLIO_ONLY' AND schema_version=1 AND expires_at>DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%dT%H:%i:%sZ')"
   if ($marker -ne '1') { throw 'Review security marker mismatch.' }
@@ -88,7 +88,7 @@ try {
   if ((SqlQuery "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='defaultdb'") -ne $before) {
     throw 'Existing defaultdb table inventory unexpectedly changed.'
   }
-  Write-Host 'SUCCESS: 11 review tables, security marker, zero accounts, defaultdb unchanged by this script.'
+  Write-Host 'SUCCESS: 13 review tables, security marker, zero accounts, defaultdb unchanged by this script.'
   Write-Host 'NEXT: create a separately restricted DML-only runtime user; verify grants before Render.'
 }
 finally {

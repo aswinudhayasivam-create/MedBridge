@@ -4,6 +4,7 @@ import com.medbridge.dto.*;
 import com.medbridge.model.*;
 import com.medbridge.repository.*;
 import com.medbridge.security.JwtService;
+import com.medbridge.security.AuthSessions;
 import com.medbridge.exception.ApiException;
 import com.medbridge.config.RegistrationPolicy;
 import com.medbridge.config.DemoIdentityPolicy;
@@ -19,11 +20,12 @@ public class AuthService {
     private final NgoProfileRepository ngos;
     private final PasswordEncoder passwords;
     private final JwtService jwt;
+    private final AuthSessions sessions;
     private final RegistrationPolicy registration;
     private final DemoIdentityPolicy demoIdentities;
-    public AuthService(UserRepository users, NgoProfileRepository ngos, PasswordEncoder passwords, JwtService jwt, RegistrationPolicy registration, DemoIdentityPolicy demoIdentities) {
+    public AuthService(UserRepository users, NgoProfileRepository ngos, PasswordEncoder passwords, JwtService jwt, RegistrationPolicy registration, DemoIdentityPolicy demoIdentities, AuthSessions sessions) {
         this.users=users; this.ngos=ngos; this.passwords=passwords; this.jwt=jwt;
-        this.registration=registration; this.demoIdentities=demoIdentities;
+        this.registration=registration; this.demoIdentities=demoIdentities; this.sessions=sessions;
     }
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -57,17 +59,22 @@ public class AuthService {
             profile.setServiceArea(request.serviceArea().trim()); user.setNgoProfile(profile);
         }
         User saved=users.saveAndFlush(user);
-        return new AuthResponse(jwt.generate(saved),"Bearer",jwt.expirySeconds(),UserResponse.from(saved));
+        return issue(saved);
     }
-    @Transactional(readOnly=true)
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         demoIdentities.requireAllowed(request.email());
-        User user=users.findByEmailIgnoreCase(request.email().trim())
+        User user=users.findLockedByEmailIgnoreCase(request.email().trim())
             .orElseThrow(()->new ApiException(HttpStatus.UNAUTHORIZED,"Invalid email or password"));
         demoIdentities.requireAllowed(user.getEmail());
         if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72 || !passwords.matches(request.password(),user.getPasswordHash()))
             throw new ApiException(HttpStatus.UNAUTHORIZED,"Invalid email or password");
-        return new AuthResponse(jwt.generate(user),"Bearer",jwt.expirySeconds(),UserResponse.from(user));
+        return issue(user);
+    }
+    private AuthResponse issue(User user) {
+        String token = jwt.generate(user);
+        sessions.record(user.getId(), token, jwt.expirySeconds());
+        return new AuthResponse(token, "Bearer", jwt.expirySeconds(), UserResponse.from(user));
     }
     @Transactional(readOnly=true)
     public UserResponse me(String email) {

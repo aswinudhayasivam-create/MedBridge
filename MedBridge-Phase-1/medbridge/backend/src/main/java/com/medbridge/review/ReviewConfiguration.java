@@ -43,11 +43,11 @@ public class ReviewConfiguration {
             if (db.queryForObject("SELECT @@foreign_key_checks",Integer.class)!=1 || db.queryForObject("SELECT @@GLOBAL.tidb_enable_check_constraint",Integer.class)!=1) fail();
             if (db.queryForObject("SELECT @@GLOBAL.tidb_enable_foreign_key",Integer.class)!=1) fail();
             if (!"pessimistic".equalsIgnoreCase(db.queryForObject("SELECT @@tidb_txn_mode",String.class))) fail();
-            if (db.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()",Long.class)!=11) fail();
+            if (db.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()",Long.class)!=13) fail();
             if (db.queryForObject("SELECT COUNT(*) FROM information_schema.tidb_check_constraints WHERE constraint_schema=DATABASE()",Long.class)!=4) fail();
             requireEnforcedChecks(db, "users", Set.of("chk_latitude","chk_longitude"));
             requireEnforcedChecks(db, "medicines", Set.of("chk_medicine_quantity","chk_medicine_value"));
-            if (db.queryForObject("SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()",Long.class)!=11) fail();
+            if (db.queryForObject("SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()",Long.class)!=13) fail();
         }
     }
     private static void requireEnforcedChecks(JdbcTemplate db, String table, Set<String> expected) {
@@ -82,8 +82,10 @@ public class ReviewConfiguration {
         if (!existing.isEmpty()) {
             if (!role.equals(existing.get(0).get("role"))) fail();
             String configured = policy.property("app.review."+key+"-password");
-            if (!encoder.matches(configured,(String)existing.get(0).get("password_hash")))
+            if (!encoder.matches(configured,(String)existing.get(0).get("password_hash"))) {
                 db.update("UPDATE users SET password_hash=? WHERE email=?",encoder.encode(configured),email);
+                db.update("DELETE FROM auth_sessions WHERE user_id=(SELECT user_id FROM users WHERE email=?)",email);
+            }
             return;
         }
         db.update("INSERT INTO users(name,email,password_hash,role,verified,latitude,longitude) VALUES(?,?,?,?,?,13.0000,80.2500)", name,email,encoder.encode(policy.property("app.review."+key+"-password")),role,verified);

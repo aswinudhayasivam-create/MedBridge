@@ -36,7 +36,7 @@ export function createReviewClient({ enabled, baseUrl, fetcher = globalThis.fetc
   }
   return async function request(path, options = {}) {
     if (!enabled) throw new ApiError('Review access is unavailable.', 403);
-    if (!/^\/api\/(?:auth\/(?:login|me)$|demo\/)/.test(path) || path.includes('..') || path.includes('#') || path.includes('\\')) throw new ApiError('Invalid review route.', 400);
+    if (!/^\/api\/(?:auth\/(?:login|me|logout)$|demo\/)/.test(path) || path.includes('..') || path.includes('#') || path.includes('\\')) throw new ApiError('Invalid review route.', 400);
     const capability = await send('/api/auth/review-mode');
     if (capability?.environment !== 'isolated-review' || capability.reviewEnabled !== true || capability.registrationEnabled !== false || capability.syntheticOnly !== true
       || !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= now()

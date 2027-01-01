@@ -69,6 +69,38 @@ class LocalAuthMySqlIT {
             assertNoPassword(body(login));
             assertEquals(donorEmail, body(call(HttpMethod.GET, "/api/auth/me", null, body(login).path("token").asText())).path("email").asText());
 
+            // Another login produces a distinct active bearer, and sign-out revokes only
+            // the token that was explicitly used. Copied signed JWTs cannot be replayed.
+            String secondToken = body(login).path("token").asText();
+            assertNotEquals(donorToken, secondToken);
+            assertEquals(200, call(HttpMethod.POST, "/api/auth/logout", null, secondToken).getStatusCode().value());
+            assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, secondToken).getStatusCode().value());
+            assertEquals(200, call(HttpMethod.GET, "/api/auth/me", null, donorToken).getStatusCode().value());
+            String activeToken = body(call(HttpMethod.POST, "/api/auth/login", Map.of("email", donorEmail, "password", password), null)).path("token").asText();
+            assertEquals(200, call(HttpMethod.GET, "/api/auth/me", null, activeToken).getStatusCode().value());
+            var unrecordedUser = new com.medbridge.model.User();
+            unrecordedUser.setEmail(donorEmail);
+            assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null,
+                new JwtService(environment.getRequiredProperty("app.jwt.secret"), 3600).generate(unrecordedUser)).getStatusCode().value());
+            assertNotEquals(activeToken, database.queryForObject("SELECT session_hash FROM auth_sessions WHERE session_hash=?", String.class, AuthSessions.fingerprint(activeToken)));
+            assertEquals(403, call(HttpMethod.POST, "/api/auth/recovery-code", Map.of("password", UUID.randomUUID().toString()), donorToken).getStatusCode().value());
+            String expiredCode = body(call(HttpMethod.POST, "/api/auth/recovery-code", Map.of("password", password), donorToken)).path("code").asText();
+            database.update("UPDATE auth_recovery_codes SET expires_at=0 WHERE code_hash=?", AuthSessions.fingerprint(expiredCode));
+            assertEquals(401, call(HttpMethod.POST, "/api/auth/recover", Map.of("code", expiredCode, "password", UUID.randomUUID().toString()), null).getStatusCode().value());
+            String oldCode = body(call(HttpMethod.POST, "/api/auth/recovery-code", Map.of("password", password), donorToken)).path("code").asText();
+            String code = body(call(HttpMethod.POST, "/api/auth/recovery-code", Map.of("password", password), donorToken)).path("code").asText();
+            assertTrue(code.matches("[A-Za-z0-9_-]{43}"));
+            assertNotEquals(oldCode, code);
+            assertNotEquals(code, database.queryForObject("SELECT c.code_hash FROM auth_recovery_codes c JOIN users u ON u.user_id=c.user_id WHERE u.email=?", String.class, donorEmail));
+            String newPassword = UUID.randomUUID().toString();
+            assertEquals(401, call(HttpMethod.POST, "/api/auth/recover", Map.of("code", oldCode, "password", newPassword), null).getStatusCode().value());
+            assertEquals(200, call(HttpMethod.POST, "/api/auth/recover", Map.of("code", code, "password", newPassword), null).getStatusCode().value());
+            assertEquals(401, call(HttpMethod.POST, "/api/auth/recover", Map.of("code", code, "password", UUID.randomUUID().toString()), null).getStatusCode().value());
+            assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, donorToken).getStatusCode().value());
+            assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, activeToken).getStatusCode().value());
+            assertEquals(401, call(HttpMethod.POST, "/api/auth/login", Map.of("email", donorEmail, "password", password), null).getStatusCode().value());
+            assertEquals(200, call(HttpMethod.POST, "/api/auth/login", Map.of("email", donorEmail, "password", newPassword), null).getStatusCode().value());
+
             ResponseEntity<String> ngoRegistered = call(HttpMethod.POST, "/api/auth/register", ngo, null);
             assertEquals(201, ngoRegistered.getStatusCode().value());
             JsonNode ngoResponse = body(ngoRegistered);

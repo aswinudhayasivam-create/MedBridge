@@ -37,6 +37,8 @@ class AuthWebSecurityTest {
     @Autowired ObjectMapper json;
     @MockitoBean AuthService auth;
     @MockitoBean JwtService jwt;
+    @MockitoBean AuthSessions sessions;
+    @MockitoBean com.medbridge.service.AccountRecoveryService recovery;
     @MockitoBean UserRepository users;
 
     @Test void disabledDirectRegistrationReturnsJsonWithoutCallingTheService() throws Exception {
@@ -50,9 +52,11 @@ class AuthWebSecurityTest {
 
     private String bearer(Role role, boolean verified) {
         User user = new User();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L);
         user.setEmail("fictional@example.test"); user.setRole(role); user.setVerified(verified);
         String token = UUID.randomUUID().toString();
         when(jwt.subject(token)).thenReturn(user.getEmail());
+        when(sessions.active(1L, token)).thenReturn(true);
         when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
         when(auth.me(user.getEmail())).thenReturn(UserResponse.from(user));
         return "Bearer " + token;
@@ -92,6 +96,14 @@ class AuthWebSecurityTest {
             }
         }
         verifyNoInteractions(auth, users);
+    }
+
+    @Test void logoutRequiresAuthenticationAndRevokesOnlyCurrentToken() throws Exception {
+        mvc.perform(post("/api/auth/logout")).andExpect(status().isUnauthorized());
+        String bearer = bearer(Role.DONOR, false);
+        mvc.perform(post("/api/auth/logout").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revoked").value(true));
+        verify(sessions).revoke(bearer.substring(7));
     }
 
     @Test void missingAndInvalidTokensReturn401() throws Exception {

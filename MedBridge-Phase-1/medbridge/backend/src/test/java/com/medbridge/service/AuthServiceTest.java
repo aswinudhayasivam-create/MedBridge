@@ -23,15 +23,16 @@ class AuthServiceTest {
     private final NgoProfileRepository ngos = mock(NgoProfileRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final JwtService jwt = mock(JwtService.class);
+    private final com.medbridge.security.AuthSessions sessions = mock(com.medbridge.security.AuthSessions.class);
     private final AuthService auth = new AuthService(users, ngos, encoder, jwt,
         new RegistrationPolicy(LocalAuthSafetyConfigurationTest.isolated().withProperty("app.allow-registration", "true")),
-        new DemoIdentityPolicy(LocalAuthSafetyConfigurationTest.isolated()));
+        new DemoIdentityPolicy(LocalAuthSafetyConfigurationTest.isolated()), sessions);
 
     @Test
     void disabledRegistrationCannotReadOrWriteAccounts() {
         AuthService disabled = new AuthService(users, ngos, encoder, jwt,
             new RegistrationPolicy(new org.springframework.mock.env.MockEnvironment()),
-            new DemoIdentityPolicy(new org.springframework.mock.env.MockEnvironment()));
+            new DemoIdentityPolicy(new org.springframework.mock.env.MockEnvironment()), sessions);
         RegisterRequest request = new RegisterRequest("Fictional Donor", "donor@example.test",
             java.util.UUID.randomUUID().toString(), Role.DONOR, null, null, null, null, null);
         ApiException error = assertThrows(ApiException.class, () -> disabled.register(request));
@@ -55,8 +56,12 @@ class AuthServiceTest {
         var bcrypt = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4);
         AuthService service = new AuthService(users, ngos, bcrypt, jwt,
             new RegistrationPolicy(LocalAuthSafetyConfigurationTest.isolated().withProperty("app.allow-registration", "true")),
-        new DemoIdentityPolicy(LocalAuthSafetyConfigurationTest.isolated()));
-        when(users.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        new DemoIdentityPolicy(LocalAuthSafetyConfigurationTest.isolated()), sessions);
+        when(users.saveAndFlush(any())).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 1L);
+            return saved;
+        });
         var result = service.register(new RegisterRequest("Fictional NGO", "ngo@example.test", raw,
             Role.NGO, null, null, "Fictional NGO", "FICTIONAL-LICENSE", "Test Area"));
         var captor = org.mockito.ArgumentCaptor.forClass(User.class);
@@ -90,7 +95,7 @@ class AuthServiceTest {
         User donor = new User();
         donor.setEmail("donor@example.test");
         donor.setPasswordHash("stored-hash");
-        when(users.findByEmailIgnoreCase("donor@example.test")).thenReturn(Optional.of(donor));
+        when(users.findLockedByEmailIgnoreCase("donor@example.test")).thenReturn(Optional.of(donor));
         String wrongPassword = java.util.UUID.randomUUID().toString();
         when(encoder.matches(wrongPassword, "stored-hash")).thenReturn(false);
         assertThrows(ApiException.class,

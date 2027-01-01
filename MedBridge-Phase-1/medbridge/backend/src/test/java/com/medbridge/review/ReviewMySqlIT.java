@@ -88,6 +88,9 @@ class ReviewMySqlIT {
     @Test void completePersistedJourneyAndSecurityBoundaries()throws Exception{
         donor=login("donor@review.medbridge.invalid",PASSWORDS.get("donor"));ngo=login("ngo@review.medbridge.invalid",PASSWORDS.get("ngo"));pending=login("pending@review.medbridge.invalid",PASSWORDS.get("pending"));admin=login("admin@review.medbridge.invalid",PASSWORDS.get("admin"));
         assertEquals(401,call(HttpMethod.GET,"/api/demo/summary",null,null).getStatusCode().value());
+        assertEquals(404,call(HttpMethod.POST,"/api/auth/recovery-code",Map.of("password",PASSWORDS.get("donor")),donor).getStatusCode().value());
+        assertEquals(404,call(HttpMethod.POST,"/api/auth/recover",Map.of("code","A".repeat(43),"password",UUID.randomUUID().toString()),null).getStatusCode().value());
+
         assertEquals(401,call(HttpMethod.POST,"/api/auth/login",Map.of("email","donor@review.medbridge.invalid","password","wrong-password"),null).getStatusCode().value());
         long pendingId=db.queryForObject("SELECT user_id FROM users WHERE email='pending@review.medbridge.invalid'",Long.class);
         try{
@@ -133,7 +136,7 @@ class ReviewMySqlIT {
             assertTrue(call(HttpMethod.GET,"/api/demo/notifications",null,donor).getBody().contains("Simulated collection completed"));
 
             // Two real concurrent acceptances reserve against the same locked listing.
-            long second=submit(photo);call(HttpMethod.POST,"/api/demo/medicines/"+second+"/review",Map.of("approve",true,"note","Concurrency fixture"),admin);
+            long second=submit(photo());call(HttpMethod.POST,"/api/demo/medicines/"+second+"/review",Map.of("approve",true,"note","Concurrency fixture"),admin);
             call(HttpMethod.POST,"/api/demo/ngos/"+pendingId+"/review",Map.of("approve",true,"note","Temporary fictional integration verification"),admin);
             long a=request(second,ngo),b=request(second,pending);
             var pool=Executors.newFixedThreadPool(2);

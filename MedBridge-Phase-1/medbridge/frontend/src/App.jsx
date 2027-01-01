@@ -11,6 +11,7 @@ import { ArrowLeft } from 'lucide-react';
 import { PageLayout } from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import { AuthPage } from './pages/Auth.jsx';
+import { AccountSecurityPage, RecoverPage } from './pages/AccountSecurity.jsx';
 import { Dashboard, DashboardPreview } from './pages/Dashboard.jsx';
 
 function ScrollManager() {
@@ -48,6 +49,7 @@ export default function App() {
   const info =
     pathname === '/' ||
     pathname.startsWith('/preview/') ||
+    pathname === '/recover' || pathname === '/account-security' ||
     (pathname === '/register' && !REVIEW_ENABLED);
   if (workspace && !info)
     return (
@@ -68,6 +70,8 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<AuthPage />} />
         <Route path="/register" element={<AuthPage register />} />
+        <Route path="/account-security" element={<AccountSecurityPage />} />
+        <Route path="/recover" element={<RecoverPage />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/dashboard/:role" element={<Dashboard />} />
         <Route path="/preview/:role" element={<DashboardPreview />} />

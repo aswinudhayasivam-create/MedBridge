@@ -2,7 +2,7 @@ import { canEnableLocalAuth, createLocalAuthClient } from './local-auth.js';
 export { ApiError } from './http.js';
 import { REVIEW_ENABLED, reviewRequest } from './review-api.js';
 
-const LOCAL_AUTH_ENABLED = canEnableLocalAuth({
+export const LOCAL_AUTH_ENABLED = canEnableLocalAuth({
   devServer: __MEDBRIDGE_LOCAL_AUTH_SERVER__,
   mode: import.meta.env.MODE,
   enabled: import.meta.env.VITE_ENABLE_AUTH_SUBMISSIONS,

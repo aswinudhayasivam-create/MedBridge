@@ -43,7 +43,7 @@ class DatabaseSchemaTest {
 
     @Test
     void schemaCreatesRequiredTablesWithoutDemoAccountsOrMedicines() {
-        for (String table : new String[]{"users", "ngo_profiles", "medicines", "requests", "notifications"}) {
+        for (String table : new String[]{"users", "ngo_profiles", "medicines", "requests", "notifications", "auth_sessions", "auth_recovery_codes"}) {
             Integer count = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?",
                 Integer.class, table);

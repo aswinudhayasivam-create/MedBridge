@@ -63,9 +63,9 @@ class TiDbReviewSafetyTest {
         for(String table:List.of("users","medicines"))
             when(db.query(eq("SHOW CREATE TABLE "+table),org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<String>>any())).thenReturn(List.of("CREATE TABLE "+table+" (qty INT, CHECK(qty > 0))"));
         when(db.queryForObject("SELECT @@tidb_txn_mode",String.class)).thenReturn("pessimistic");
-        when(db.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()",Long.class)).thenReturn(11L);
+        when(db.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()",Long.class)).thenReturn(13L);
         when(db.queryForObject("SELECT COUNT(*) FROM information_schema.tidb_check_constraints WHERE constraint_schema=DATABASE()",Long.class)).thenReturn(4L);
-        when(db.queryForObject("SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()",Long.class)).thenReturn(11L);
+        when(db.queryForObject("SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()",Long.class)).thenReturn(13L);
         return db;
     }
     @Test void hostedDatabaseProofRequiresRealConstraintAndTransactionCapabilities() {

@@ -11,7 +11,8 @@ vi.mock('../lib/api.js', async () => {
   return { AUTH_ENABLED: true, apiRequest: createLocalAuthClient({ enabled: true, fetcher: (...args) => globalThis.fetch(...args) }) };
 });
 
-let account, secret, bearer, expires, rejectProfile, rejectLogin, rejectRegistration;
+let account, secret, bearer, expires, rejectProfile, rejectLogin, rejectRegistration, rejectLogout;
+const recoveryCode = "A".repeat(43);
 const reply = (body, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
 function Controls() {
   const { session } = useAuth(); const navigate = useNavigate();
@@ -35,7 +36,7 @@ function submit(page) { fireEvent.submit(page.container.querySelector('form')); 
 beforeEach(() => {
   secret = crypto.randomUUID(); bearer = crypto.randomUUID(); expires = 3600;
   account = { id: 1, name: 'Fictional Tester', email: `${crypto.randomUUID()}@example.invalid`, role: 'DONOR', verified: false };
-  rejectProfile = rejectLogin = rejectRegistration = null;
+  rejectProfile = rejectLogin = rejectRegistration = rejectLogout = null;
   vi.stubGlobal('fetch', vi.fn(async (path, options) => {
     if (path === '/api/auth/local-mode') return reply({ environment: 'isolated-local-auth', registrationEnabled: true });
     if (path === '/api/auth/me') {
@@ -48,6 +49,21 @@ beforeEach(() => {
       return reply({ token: bearer, expiresInSeconds: expires, user: { ...account, role: 'ADMIN' } });
     }
     if (path === '/api/auth/login') return rejectLogin || reply({ token: bearer, expiresInSeconds: expires });
+    if (path === '/api/auth/logout') {
+      expect(options.headers.Authorization).toBe(`Bearer ${bearer}`);
+      expect(options.method).toBe('POST');
+      return rejectLogout || reply({ revoked: true });
+    }
+    if (path === '/api/auth/recovery-code') {
+      expect(options.headers.Authorization).toBe(`Bearer ${bearer}`);
+      expect(JSON.parse(options.body)).toEqual({password: secret});
+      return reply({code: recoveryCode, expiresAt: new Date(Date.now() + 86400000).toISOString()});
+    }
+    if (path === '/api/auth/recover') {
+      expect(options.headers.Authorization).toBeUndefined();
+      expect(JSON.parse(options.body)).toEqual({ code: recoveryCode, password: secret });
+      return reply({reset: true});
+    }
     throw new Error('Unexpected application request');
   }));
 });
@@ -90,10 +106,38 @@ describe('explicit local authentication', () => {
     expect(await screen.findByText('Local profile refreshed from the server.')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /Sign out/ })[0]);
     expect(screen.getByTestId('session-state')).toHaveTextContent('guest');
+    await waitFor(() => expect(fetch.mock.calls.some(([path]) => path === '/api/auth/logout')).toBe(true));
     page.unmount();
     const loginPage = view('/login'); fill(false); submit(loginPage);
     expect(await screen.findByText('Signed in to your local test account.')).toBeInTheDocument();
     expect(storage).not.toHaveBeenCalled();
+  });
+  it('can create and hide a private recovery code without persisting it', async () => {
+    const storage = vi.spyOn(Storage.prototype, 'setItem');
+    const page = view('/login'); fill(false); submit(page);
+    await screen.findByText('Signed in to your local test account.');
+    fireEvent.click(screen.getByRole('link', { name: 'Manage account recovery' }));
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create or replace code' }));
+    expect(await screen.findByLabelText(/Your private recovery code/)).toHaveValue(recoveryCode);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide code' }));
+    expect(screen.queryByDisplayValue(recoveryCode)).not.toBeInTheDocument();
+    expect(storage).not.toHaveBeenCalled();
+  });
+  it('resets a forgotten password from a saved code without account discovery', async () => {
+    view('/recover');
+    fireEvent.change(screen.getByLabelText('Saved recovery code'), { target: { value: recoveryCode } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+    expect(await screen.findByText(/Other sessions have been revoked/)).toBeInTheDocument();
+  });
+  it('warns if server sign-out cannot be confirmed', async () => {
+    const page = view('/login'); fill(false); submit(page);
+    await screen.findByText('Signed in to your local test account.');
+    rejectLogout = reply({error:'Unavailable'}, 503);
+    fireEvent.click(screen.getAllByRole('button', {name:/Sign out/})[0]);
+    expect(await screen.findByText(/Server sign-out could not be confirmed/)).toBeInTheDocument();
+    expect(screen.getByTestId('session-state')).toHaveTextContent('guest');
   });
   it('validates required NGO fields before making requests', () => {
     const page = view(); fill(); fireEvent.click(screen.getByRole('button', { name: /I'm an NGO/ })); submit(page);

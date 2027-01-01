@@ -29,6 +29,7 @@ class DemoIdentityAuthenticationTest {
     static final String HASH = PASSWORDS.encode(PASSWORD);
     final UserRepository users = mock(UserRepository.class);
     final NgoProfileRepository ngos = mock(NgoProfileRepository.class);
+    final AuthSessions sessions = mock(AuthSessions.class);
     // Random test-only key. Tokens are deliberately never logged or persisted.
     final JwtService jwt = new JwtService(UUID.randomUUID().toString() + UUID.randomUUID(), 3600);
 
@@ -57,17 +58,17 @@ class DemoIdentityAuthenticationTest {
                     .map(email -> Arguments.of(scenario, email)));
     }
     AuthService auth(MockEnvironment env) {
-        return new AuthService(users, ngos, PASSWORDS, jwt, new RegistrationPolicy(env), new DemoIdentityPolicy(env));
+        return new AuthService(users, ngos, PASSWORDS, jwt, new RegistrationPolicy(env), new DemoIdentityPolicy(env), sessions);
     }
     User account(String email) {
-        User user = new User(); user.setEmail(email); user.setName("Fictional security fixture");
+        User user = new User(); org.springframework.test.util.ReflectionTestUtils.setField(user, "id", 1L); user.setEmail(email); user.setName("Fictional security fixture");
         user.setPasswordHash(HASH); user.setRole(email.startsWith("admin") ? Role.ADMIN : email.startsWith("meera") ? Role.DONOR : Role.NGO);
         user.setVerified(email.startsWith("divya")); return user;
     }
     void filter(String token, MockEnvironment env) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/me");
         request.addHeader("Authorization", "Bearer " + token);
-        new JwtAuthenticationFilter(jwt, users, new DemoIdentityPolicy(env))
+        new JwtAuthenticationFilter(jwt, users, new DemoIdentityPolicy(env), sessions)
             .doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
     }
     @ParameterizedTest(name="{0}: demo login, profile and prior JWT denied [{index}]")
@@ -86,6 +87,8 @@ class DemoIdentityAuthenticationTest {
     void fullyIsolatedAccountsCanLoginAndUseTheirJwt(String email) throws Exception {
         User user = account(email);
         when(users.findByEmailIgnoreCase(email)).thenReturn(Optional.of(user));
+        when(users.findLockedByEmailIgnoreCase(email)).thenReturn(Optional.of(user));
+        when(sessions.active(eq(1L), anyString())).thenReturn(true);
         var response = auth(isolated()).login(new LoginRequest(email, PASSWORD));
         assertEquals(email, jwt.subject(response.token()));
         assertEquals(email, auth(isolated()).me(email).email());
@@ -107,6 +110,8 @@ class DemoIdentityAuthenticationTest {
         MockEnvironment env = new MockEnvironment(); String email = "regular@example.invalid";
         User user = account(email); user.setRole(Role.DONOR);
         when(users.findByEmailIgnoreCase(email)).thenReturn(Optional.of(user));
+        when(users.findLockedByEmailIgnoreCase(email)).thenReturn(Optional.of(user));
+        when(sessions.active(eq(1L), anyString())).thenReturn(true);
         var response = auth(env).login(new LoginRequest(email, PASSWORD));
         assertEquals(email, auth(env).me(email).email());
         filter(response.token(), env); assertEquals(email, SecurityContextHolder.getContext().getAuthentication().getName());
@@ -114,6 +119,7 @@ class DemoIdentityAuthenticationTest {
     @Test void storedDemoIdentityCannotBypassPolicyThroughADifferentLookupSubject() throws Exception {
         MockEnvironment env = new MockEnvironment(); String alias = "regular@example.invalid";
         when(users.findByEmailIgnoreCase(alias)).thenReturn(Optional.of(account(IDENTITIES.get(0))));
+        when(users.findLockedByEmailIgnoreCase(alias)).thenReturn(Optional.of(account(IDENTITIES.get(0))));
         assertThrows(ApiException.class, () -> auth(env).login(new LoginRequest(alias, PASSWORD)));
         assertThrows(ApiException.class, () -> auth(env).me(alias));
         filter(jwt.generate(account(alias)), env); assertNull(SecurityContextHolder.getContext().getAuthentication());

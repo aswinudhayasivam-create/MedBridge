@@ -6,7 +6,7 @@ import { demoAccounts } from '../lib/demo-accounts';
 import { REVIEW_ENABLED } from '../lib/review-api';
 import { Badge, Field } from './Shared';
 export default function Login() {
-  const { login } = useAuth();
+  const { login, logoutNotice } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -93,6 +93,7 @@ export default function Login() {
               </button>
             </div>
           </div>
+          {logoutNotice && <p role="status" className="demo-muted">{logoutNotice}</p>}
           {error && (
             <p role="alert" className="demo-error">
               {error}
@@ -105,7 +106,7 @@ export default function Login() {
             {REVIEW_ENABLED ? (
               'Registration is closed for private reviews.'
             ) : (
-              <Link to="/register">Create a local account</Link>
+              <> <Link to="/register">Create a local account</Link> · <Link to="/recover">Use a recovery code</Link> </>
             )}
           </p>
         </form>

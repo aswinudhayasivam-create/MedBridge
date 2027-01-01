@@ -81,6 +81,8 @@ function DashboardContent({ role, preview, user, signOut, refreshProfile }) {
               {refreshing ? 'Refreshing…' : 'Refresh local profile'}
             </button>
             <button onClick={signOut}>Sign out</button>
+            {!user.email?.toLowerCase().endsWith('@medbridge.test') &&
+              <Link to="/account-security">Manage account recovery</Link>}
           </>
         )}
         <Link className="btn" to="/">

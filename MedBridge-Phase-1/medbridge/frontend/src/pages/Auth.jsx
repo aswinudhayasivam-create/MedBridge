@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, HandHeart, ShieldCheck, UsersRound } from 'lucide-react';
 import { AUTH_ENABLED } from '../lib/api.js';
+import { REVIEW_ENABLED } from '../lib/review-api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 import { EMAIL_RE, validateRegistration, buildRegistrationPayload } from '../lib/registration.js';
@@ -290,6 +291,7 @@ export function AuthPage({ register = false }) {
                 {register ? 'Log in' : 'Create an account'}
               </Link>
             </p>
+            {!register && AUTH_ENABLED && !REVIEW_ENABLED && <p><Link to="/recover">Use a recovery code</Link></p>}
             <div className="demo-links">
               Preview without an account: <Link to="/preview/donor">Donor workspace</Link>
               <span>·</span>

@@ -96,9 +96,11 @@ export function Footer() {
   );
 }
 export function PageLayout({ children }) {
+  const { logoutNotice } = useAuth();
   return (
     <>
       <Header />
+      {logoutNotice && <p className="wrap notice" role="status">{logoutNotice}</p>}
       {children}
       <Footer />
     </>

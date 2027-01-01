@@ -90,9 +90,9 @@ try {
   $sql=Get-Content -LiteralPath (Join-Path $resources $file) -Raw -Encoding UTF8
   Invoke-SecureQuery $sql $settings.ownerUser | Out-Null
  }
- $expected=@('users','ngo_profiles','medicines','requests','notifications','demo_medicine_details','demo_photos','demo_request_details','demo_events','demo_ngo_applications','review_environment') | Sort-Object
+ $expected=@('users','ngo_profiles','medicines','requests','notifications','demo_medicine_details','demo_photos','demo_request_details','demo_events','demo_ngo_applications','review_environment','auth_sessions','auth_recovery_codes') | Sort-Object
  $actual=(Invoke-SecureQuery 'SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY table_name' $settings.ownerUser) -split '\r?\n' | Sort-Object
- if(@(Compare-Object $expected $actual).Count -ne 0) { throw 'Expected 11-table inventory mismatch.' }
+ if(@(Compare-Object $expected $actual).Count -ne 0) { throw 'Expected 13-table inventory mismatch.' }
  if((Invoke-SecureQuery "SELECT COUNT(*) FROM information_schema.tidb_check_constraints WHERE constraint_schema=DATABASE()" $settings.ownerUser) -ne '4') { throw 'All four CHECK constraints must be enforced.' }
  foreach($table in @('users','medicines')) {
   $expectedNames=if($table -eq 'users'){@('chk_latitude','chk_longitude')}else{@('chk_medicine_quantity','chk_medicine_value')}
@@ -101,7 +101,7 @@ try {
   $definition=Invoke-SecureQuery "SHOW CREATE TABLE $table" $settings.ownerUser
   if($definition -notmatch '(?i)CHECK' -or $definition -match '(?i)\bNOT\s+ENFORCED\b') { throw 'CHECK constraints are not demonstrably enforced.' }
  }
- if((Invoke-SecureQuery "SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()" $settings.ownerUser) -ne '11') { throw 'All eleven foreign keys must exist.' }
+ if((Invoke-SecureQuery "SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()" $settings.ownerUser) -ne '13') { throw 'All thirteen foreign keys must exist.' }
  # Only transient fictional records in transactions; failed statements disconnect/rollback.
  $fixture="INSERT INTO users(name,email,password_hash,role,latitude,longitude) VALUES('Constraint probe','probe@review.medbridge.invalid','not-an-authentication-password','DONOR',"
  foreach($coords in @('91,0','0,181')) { Invoke-SecureQuery ("BEGIN; "+$fixture+$coords+"); ROLLBACK;") $settings.ownerUser 3819 }
@@ -112,7 +112,7 @@ try {
  Invoke-SecureQuery "BEGIN; INSERT INTO notifications(user_id,type,message) VALUES(-1,'PROBE','Fictional constraint probe'); ROLLBACK;" $settings.ownerUser 1452
  if((Invoke-SecureQuery "SELECT COUNT(*) FROM review_environment WHERE environment_id='medbridge-portfolio-v1' AND purpose='SYNTHETIC_PORTFOLIO_ONLY' AND schema_version=1 AND expires_at>DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%dT%H:%i:%sZ')" $settings.ownerUser) -ne '1') { throw 'Security marker mismatch.' }
  foreach($table in $expected | Where-Object {$_ -ne 'review_environment'}) { if((Invoke-SecureQuery "SELECT COUNT(*) FROM $table" $settings.ownerUser) -ne '0') { throw 'Unexpected seeded data.' } }
- Write-Host 'SUCCESS: 11 tables, 4 enforced CHECKs, 11 foreign keys, correct marker and zero seeded accounts. No other database was selected or written.'
+ Write-Host 'SUCCESS: 13 tables, 4 enforced CHECKs, 13 foreign keys, correct marker and zero seeded accounts. No other database was selected or written.'
  Write-Host 'Full TiDB application, concurrency, TLS-negative and restart tests remain mandatory before hosting.'
 } finally {
  [Environment]::SetEnvironmentVariable('MYSQL_PWD',$old,'Process')
