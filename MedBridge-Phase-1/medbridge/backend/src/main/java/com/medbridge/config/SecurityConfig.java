@@ -67,7 +67,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/register", "/api/auth/login", "/api/auth/recover").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/health", "/api/auth/local-mode", "/api/auth/review-mode", "/api/review/ready").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/health", "/api/auth/local-mode", "/api/auth/review-mode", "/api/review/ready", "/api/auth/public-demo-mode", "/api/public-demo/ready").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(reviewFilter, JwtAuthenticationFilter.class)

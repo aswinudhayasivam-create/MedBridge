@@ -1,6 +1,7 @@
 package com.medbridge.config;
 
 import com.medbridge.exception.ApiException;
+import com.medbridge.publicdemo.PublicDemoPolicy;
 import com.medbridge.review.ReviewModePolicy;
 import org.springframework.beans.factory.annotation.Autowired;
 import java.util.Locale;
@@ -11,6 +12,10 @@ import org.springframework.stereotype.Component;
 /** Public fictional identities are valid only inside the fully verified local environment. */
 @Component
 public class DemoIdentityPolicy {
+    private PublicDemoPolicy publicDemo;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setPublicDemo(PublicDemoPolicy policy){this.publicDemo=policy;}
+    private boolean publicRequested(){return publicDemo!=null&&publicDemo.requested();}
     private final Environment environment;
 
     private final ReviewModePolicy review;
@@ -19,6 +24,8 @@ public class DemoIdentityPolicy {
 
     public boolean allows(String email) {
         if (email == null || email.isBlank()) return false;
+        if(publicRequested())return publicDemo.ready()&&PublicDemoPolicy.allowedIdentity(email);
+        if(PublicDemoPolicy.fictionalEmail(email))return false;
         if (review.isReviewIdentity(email)) return review.allowsIdentity(email);
         if (!email.trim().toLowerCase(Locale.ROOT).endsWith("@medbridge.test")) return !review.requested();
         try {

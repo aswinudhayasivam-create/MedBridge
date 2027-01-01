@@ -11,6 +11,9 @@ import org.slf4j.LoggerFactory;
 /** Bounded housekeeping only within a verified fictional database. */
 @Component
 public class DemoMaintenance {
+    private com.medbridge.publicdemo.PublicDemoPolicy publicDemo;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setPublicDemo(com.medbridge.publicdemo.PublicDemoPolicy policy){this.publicDemo=policy;}
     private final DemoService service;
     private final JdbcTemplate db;
     private final Environment environment;
@@ -25,7 +28,9 @@ public class DemoMaintenance {
 
     @Scheduled(initialDelay = 60000, fixedDelay = 60000)
     public void sweep() {
-        if (review.requested()) {
+        if (publicDemo!=null&&publicDemo.requested()) {
+            if(!publicDemo.ready())return;
+        } else if (review.requested()) {
             if (!review.ready()) return;
         } else {
             if (!environment.getProperty("app.demo-workflows", Boolean.class, false)) return;

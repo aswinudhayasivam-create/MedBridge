@@ -3,6 +3,7 @@ package com.medbridge.demo;
 import com.medbridge.config.LocalAuthSafetyConfiguration;
 import com.medbridge.review.ReviewModePolicy;
 import com.medbridge.exception.ApiException;
+import com.medbridge.publicdemo.PublicDemoPolicy;
 import java.util.Map;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
@@ -11,12 +12,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class DemoSafety {
+    private PublicDemoPolicy publicDemo;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setPublicDemo(PublicDemoPolicy policy){this.publicDemo=policy;}
+    private boolean publicRequested(){return publicDemo!=null&&publicDemo.requested();}
     private final Environment environment;
     private final JdbcTemplate db;
     private final ReviewModePolicy review;
     public DemoSafety(Environment environment,JdbcTemplate db,ReviewModePolicy review){this.environment=environment;this.db=db;this.review=review;}
     public Map<String,Object> actor(String email,String... roles) {
-        if(review.requested()) {
+        if(publicRequested()){
+            if(!publicDemo.ready())throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"Public demo unavailable.");
+            if(!PublicDemoPolicy.allowedIdentity(email))throw new ApiException(HttpStatus.UNAUTHORIZED,"Authentication required.");
+        } else if(review.requested()) {
             if(!review.ready()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,"Review access is unavailable.");
             if(!review.isReviewIdentity(email)) throw new ApiException(HttpStatus.UNAUTHORIZED,"Authentication required.");
         } else {

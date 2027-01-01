@@ -30,6 +30,8 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         registration.requireRegistration();
+        registration.requireRegistrationEmail(request.email());
+        if(registration.isPublicRegistration() && (request.latitude()!=null || request.longitude()!=null)) throw new ApiException(HttpStatus.BAD_REQUEST,"Do not submit real locations; public demo uses a fictional test area.");
         demoIdentities.requireAllowed(request.email());
         if (request.role()==Role.ADMIN) throw new ApiException(HttpStatus.BAD_REQUEST,"Admin registration is disabled");
         if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)

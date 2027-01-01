@@ -5,8 +5,10 @@ umask 077
 CA_FILE=/etc/secrets/ca.pem
 TRUST_STORE=/tmp/medbridge-cacerts
 
-if [ "${SPRING_PROFILES_ACTIVE:-}" = review ] && [ "${REVIEW_TRANSPORT:-hosted-tls}" = hosted-tls ]; then
-    if [ "${REVIEW_TLS_TRUST:-}" != system ]; then
+if { [ "${SPRING_PROFILES_ACTIVE:-}" = review ] && [ "${REVIEW_TRANSPORT:-hosted-tls}" = hosted-tls ]; } || [ "${SPRING_PROFILES_ACTIVE:-}" = public-demo ]; then
+    TLS_TRUST="${REVIEW_TLS_TRUST:-}"
+    if [ "${SPRING_PROFILES_ACTIVE:-}" = public-demo ]; then TLS_TRUST="${PUBLIC_DEMO_TLS_TRUST:-}"; fi
+    if [ "$TLS_TRUST" != system ]; then
         echo 'ERROR: TiDB review requires explicitly approved system TLS trust.' >&2
         exit 1
     fi
@@ -32,6 +34,10 @@ else
         echo 'ERROR: Invalid custom CA certificate.' >&2
         exit 1
     fi
+fi
+
+if [ "${SPRING_PROFILES_ACTIVE:-}" = public-demo ]; then
+    exec java -XX:MaxRAMPercentage=45.0 -XX:MaxDirectMemorySize=48m -Djavax.net.ssl.trustStore="$TRUST_STORE" -Djavax.net.ssl.trustStorePassword=changeit -jar /app/app.jar
 fi
 
 exec java -Djavax.net.ssl.trustStore="$TRUST_STORE" -Djavax.net.ssl.trustStorePassword=changeit -jar /app/app.jar

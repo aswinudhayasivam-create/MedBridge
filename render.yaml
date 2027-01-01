@@ -1,0 +1,33 @@
+# Optional reproducible configuration for the existing public synthetic backend.
+# Import only into the intended free Hobby workspace; do not create a second service.
+services:
+  - type: web
+    name: medbridge-backend-protected
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    rootDir: MedBridge-Phase-1/medbridge/backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/public-demo/ready
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: public-demo
+      - key: PUBLIC_DEMO_ENABLED
+        value: "true"
+      - key: PUBLIC_DEMO_TLS_TRUST
+        value: system
+      - key: PUBLIC_DEMO_DB_HOST
+        sync: false
+      - key: PUBLIC_DEMO_DB_URL
+        sync: false
+      - key: PUBLIC_DEMO_DB_USERNAME
+        sync: false
+      - key: PUBLIC_DEMO_DB_PASSWORD
+        sync: false
+      - key: PUBLIC_DEMO_JWT_SECRET
+        sync: false
+      - key: PUBLIC_DEMO_FRONTEND_ORIGIN
+        sync: false

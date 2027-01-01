@@ -33,7 +33,7 @@ public class DemoConfiguration {
             provision(db,passwords,"MedBridge Review Team","admin@medbridge.test","DemoAdmin2026!","ADMIN",false,null,null);
         };
     }
-    private void provision(JdbcTemplate db, PasswordEncoder encoder, String name, String email, String password,
+    public static void provision(JdbcTemplate db, PasswordEncoder encoder, String name, String email, String password,
                            String role, boolean verified, String org, String license) {
         if (db.queryForObject("SELECT COUNT(*) FROM users WHERE email=?",Integer.class,email)>0) return;
         db.update("INSERT INTO users(name,email,password_hash,role,verified,latitude,longitude) VALUES(?,?,?,?,?,13.0000,80.2500)",
