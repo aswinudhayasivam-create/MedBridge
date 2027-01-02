@@ -52,3 +52,30 @@ it('shows OCR differences without overwriting entered values or confirming them'
   expect(screen.getByLabelText('Candidate medicine name')).toHaveValue('Different fictional sample');
   expect(screen.getByRole('checkbox')).not.toBeChecked();
 });
+
+it('keeps uncertain dates out of applied suggestions and explains shelf life even without suggestions', async () => {
+  const { extractCandidates } = await import('../lib/ocr');
+  const reader = await vi.importActual('../lib/ocr');
+  for (const text of ['Sample drug\nEXP 05/08/2027', 'MFD 09/2025\nShelf life 24 months']) {
+    recognizeLabel.mockResolvedValueOnce(text);
+    extractCandidates.mockReturnValueOnce(reader.extractCandidates(text));
+  }
+  render(<MemoryRouter><DonationForm run={vi.fn().mockResolvedValue({ photoId: 11 })} /></MemoryRouter>);
+  fireEvent.click(screen.getByText('Use synthetic sample details'));
+  fireEvent.click(screen.getByText('Continue →'));
+  fireEvent.change(screen.getByLabelText(/Synthetic PNG or JPEG/), {
+    target: {files: [new File(['synthetic'], 'sample.png', { type: 'image/png' })]},
+  });
+  const scan = await screen.findByText('Read label with OCR');
+  const entered = screen.getByLabelText('Candidate expiry').value;
+  fireEvent.click(scan);
+  expect(await screen.findByText(/Uncertain expiry/)).toBeVisible();
+  fireEvent.click(screen.getByText('Use name and batch only'));
+  expect(screen.getByLabelText('Candidate expiry')).toHaveValue(entered);
+  expect(screen.getByText(/Uncertain expiry/)).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(scan);
+  expect(await screen.findByText(/manufacturing date and shelf life/)).toBeVisible();
+  expect(screen.getByText(/OCR found no readable/)).toBeVisible();
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+});

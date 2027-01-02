@@ -56,13 +56,14 @@ export default function DonationForm({ run }) {
   }
   const [labelFile, setLabelFile] = useState(null);
   async function scan(file) {
+    setForm(old => ({ ...old, photoConfirmed: false }));
     setOcr({ state: 'running', progress: 0 });
     try {
       const text = await recognizeLabel(file, progress => setOcr({ state: 'running', progress }));
       const found = extractCandidates(text);
       if (found.name || found.batch || found.expiry) {
         setOcr({ state: 'suggested', found });
-      } else setOcr({ state: 'empty', progress: 1 });
+      } else setOcr({ state: 'empty', found });
     } catch {
       setOcr({ state: 'failed', progress: 0 });
     }
@@ -187,6 +188,7 @@ export default function DonationForm({ run }) {
                 {ocr.state === 'running' && (
                   <p role="status">Reading the label in your browser… {Math.round(ocr.progress * 100)}%</p>
                 )}
+                {ocr.found?.expiryNotice && <p role="alert">{ocr.found.expiryNotice}</p>}
                 {ocr.state === 'suggested' && (
                   <div className="demo-mint">
                     <strong>Assisted OCR suggestion · confirm the details</strong>
@@ -197,19 +199,21 @@ export default function DonationForm({ run }) {
                       })}
                     </ul>
                     <p>Check any differences against your synthetic label before choosing whether to replace your entries.</p>
-                    <button
+                    {(!ocr.found.expiryNotice || ocr.found.name || ocr.found.batch) && <button
                       type="button"
                       onClick={() => {
                         setForm((old) => ({
                           ...old,
-                          ...Object.fromEntries(Object.entries(ocr.found).filter(([, v]) => v)),
+                          name: ocr.found.name || old.name,
+                          batch: ocr.found.batch || old.batch,
+                          expiry: ocr.found.expiryNotice ? old.expiry : ocr.found.expiry || old.expiry,
                           photoConfirmed: false,
                         }));
-                        setOcr({ state: 'applied' });
+                        setOcr({ ...ocr, state: 'applied' });
                       }}
                     >
-                      Use suggestions
-                    </button>
+                      {ocr.found.expiryNotice ? 'Use name and batch only' : 'Use suggestions'}
+                    </button>}
                   </div>
                 )}
                 {ocr.state === 'empty' && (
@@ -295,7 +299,7 @@ export default function DonationForm({ run }) {
               ← Back
             </button>
           )}
-          <button className="demo-primary" disabled={step === 1 && (!photo || !form.photoConfirmed)}>
+          <button className="demo-primary" disabled={step === 1 && (!photo || !form.photoConfirmed || ocr.state === 'running')}>
             {step === 3 ? 'Submit for review' : 'Continue →'}
           </button>
         </div>

@@ -1,5 +1,11 @@
 # MedBridge changes
 
+## Label reading and donation intake
+
+- **Expiry suggestions** now follow the expiry cue, validate complete dates in either order and use month-end when the day is missing. Conflicting or illegible values stay blank. The form explains shelf life and shows ambiguous numeric dates day first with a warning, leaving the date for manual confirmation. Added parser and form regressions, including the two reported labels.
+
+## Earlier audit
+
 The identifiers below refer to [the original files and lines in the audit](docs/AUDIT.md).
 
 | Area | Change and reason | Closes |
